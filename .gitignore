@@ -1,0 +1,8 @@
+# Repository ini hanya mempublikasikan source aplikasi dan database.
+*
+!.gitignore
+!README.md
+!database/
+!database/**
+!mvp/
+!mvp/**

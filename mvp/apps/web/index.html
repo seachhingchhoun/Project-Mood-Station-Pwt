@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#dfe9e4" />
+    <link rel="icon" type="image/png" href="/brand/mood-station-logo.png" />
+    <meta name="description" content="Sistem laporan penjualan dan inventory per shift Mood Station Cafe." />
+    <title>Mood Station · Operasional Cafe</title>
+    <script>
+      (() => {
+        try {
+          const user = JSON.parse(localStorage.getItem('moodstation.user') || 'null');
+          const preference = localStorage.getItem(`moodstation.theme.${user?.id ?? 'guest'}`) || 'auto';
+          const hour = Number(new Intl.DateTimeFormat('en-US', {
+            hour: '2-digit', hour12: false, timeZone: 'Asia/Jakarta'
+          }).formatToParts(new Date()).find((part) => part.type === 'hour')?.value || new Date().getHours()) % 24;
+          const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+          const theme = preference === 'auto' ? ((hour >= 19 || hour < 6 || systemDark) ? 'dark' : 'light') : preference;
+          document.documentElement.dataset.theme = theme;
+          document.documentElement.dataset.themePreference = preference;
+        } catch (_) {
+          document.documentElement.dataset.theme = 'light';
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,10 @@
+node_modules/
+dist/
+dist-tools/
+.env
+coverage/
+*.log
+backups/
+.taste-skill/
+qa-screenshots/
+*.tsbuildinfo
