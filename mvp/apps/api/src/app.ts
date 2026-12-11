@@ -50,7 +50,7 @@ const reversalSchema = z.object({ reason: z.string().trim().min(10).max(500) });
 export function createApp() {
   const app = express();
   app.use(helmet({ contentSecurityPolicy: false }));
-  app.use(cors({ origin: process.env.WEB_ORIGIN || 'http://127.0.0.1:5173' }));
+  app.use(cors({ origin: process.env.WEB_ORIGIN || 'http://127.0.0.1:5173'}));
   app.use(express.json({ limit: '1mb' }));
 
   app.get('/api/health', (_request, response) => response.json({ status: 'ok', mode: process.env.DB_MODE || 'memory', time: new Date().toISOString() }));

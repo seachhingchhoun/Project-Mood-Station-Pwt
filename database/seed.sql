@@ -13,17 +13,29 @@ INSERT INTO shifts (
   submit_deadline_minutes, display_order, is_active
 )
 VALUES
-  ('SHIFT_1', 'Pagi', '07:00:00', '15:00:00', FALSE, 60, 1, TRUE),
-  ('SHIFT_2', 'Sore', '15:00:00', '23:00:00', FALSE, 60, 2, TRUE),
-  ('SHIFT_3', 'Malam', '23:00:00', '07:00:00', TRUE, 60, 3, TRUE)
+  INSERT INTO shifts (
+    code,
+    name,
+    start_time,
+    end_time,
+    crosses_midnight,
+    submit_deadline_minutes,
+    display_order,
+    is_active
+)
+VALUES
+    ('FULL_PAGI', 'Full Time - Pagi', '08:00:00', '17:00:00', FALSE, 60, 1, TRUE),
+    ('FULL_MALAM', 'Full Time - Malam', '16:00:00', '00:00:00', TRUE, 60, 2, TRUE),
+    ('LIMITED_1', 'Limited Hours - Shift 1', '00:00:00', '04:00:00', FALSE, 60, 3, TRUE),
+    ('LIMITED_2', 'Limited Hours - Shift 2', '04:00:00', '08:00:00', FALSE, 60, 4, TRUE)
 ON DUPLICATE KEY UPDATE
-  name = VALUES(name),
-  start_time = VALUES(start_time),
-  end_time = VALUES(end_time),
-  crosses_midnight = VALUES(crosses_midnight),
-  submit_deadline_minutes = VALUES(submit_deadline_minutes),
-  display_order = VALUES(display_order),
-  is_active = VALUES(is_active);
+    name = VALUES(name),
+    start_time = VALUES(start_time),
+    end_time = VALUES(end_time),
+    crosses_midnight = VALUES(crosses_midnight),
+    submit_deadline_minutes = VALUES(submit_deadline_minutes),
+    display_order = VALUES(display_order),
+    is_active = VALUES(is_active);
 
 INSERT INTO system_settings (
   setting_key, setting_value, value_type, description
