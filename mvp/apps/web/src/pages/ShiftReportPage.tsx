@@ -21,7 +21,8 @@ import { api } from '../api';
 import { useAuth } from '../auth';
 import { ReadOnlyReport } from '../components/ReadOnlyReport';
 import { ErrorState, LoadingState, StatusBadge, currency, formatShiftDate, formatTime, isAutoSubmitted, shiftLabel } from '../components/Ui';
-import { emptyInventoryFilters, InventoryChecklist } from '../components/InventoryChecklist';
+import { applyOutgoing, emptyInventoryFilters, formatQty, roundQty } from '../components/InventoryChecklist';
+import { blockInvalidQuantityKey, quantityInputMode, quantityStep } from '../quantity';
 import type { InventoryLine, MenuItem, ShiftAccess, ShiftReport, User } from '../types';
 import { MOBILE_QUERY, useMediaQuery } from '../useMediaQuery';
 
@@ -65,6 +66,7 @@ export function ShiftReportPage() {
   const [query, setQuery] = useState('');
   const [salesFilter, setSalesFilter] = useState<EntryFilter>('all');
   const [salesCategory, setSalesCategory] = useState('Semua');
+  const [stockView, setStockView] = useState<'all' | 'used' | 'low'>('all');
   const [touchedSales, setTouchedSales] = useState<Set<number>>(new Set());
   const [touchedInventory, setTouchedInventory] = useState<Set<number>>(new Set());
   const [activeSalesId, setActiveSalesId] = useState<number | null>(null);
@@ -309,6 +311,20 @@ export function ShiftReportPage() {
   const soldMenus = master.menus.filter((menu) => (salesQty[menu.id] || 0) > 0);
   const soldPct = master.menus.length ? (soldMenus.length / master.menus.length) * 100 : 0;
   const stateLabel = saveStateLabel(saveState, readOnly);
+  const categoryOf = (line: InventoryLine) => master.inventoryItems.find((item) => item.id === line.inventoryItemId)?.category ?? 'Lainnya';
+  const isLow = (line: InventoryLine) => roundQty(Math.max(0, line.openingQty + line.incomingQty - line.outgoingQty)) <= line.minimumStockSnapshot;
+  const stockCategories = unique(inventory.map(categoryOf));
+  const usedLines = inventory.filter((line) => line.outgoingQty > 0);
+  const lowLines = inventory.filter(isLow);
+  const stockQuery = inventoryFilters.query.trim().toLocaleLowerCase('id-ID');
+  const visibleStock = inventory.filter((line) => {
+    if (stockQuery && !line.itemNameSnapshot.toLocaleLowerCase('id-ID').includes(stockQuery)) return false;
+    if (inventoryFilters.category !== 'Semua' && categoryOf(line) !== inventoryFilters.category) return false;
+    if (stockView === 'used') return line.outgoingQty > 0;
+    if (stockView === 'low') return isLow(line);
+    return true;
+  });
+  const stockGroups = groupBy(visibleStock, categoryOf);
   const actions = <div className="st-actions">
     <button type="button" className="st-btn st-btn-secondary" onClick={save} disabled={saving}><img src={saveIcon} alt="" width={18} height={18} /><span>Simpan Draf</span></button>
     <button type="button" className="st-btn st-btn-primary" onClick={submit} disabled={saving || !canSubmit} aria-describedby="submit-hint"><img src={sendIcon} alt="" width={18} height={18} /><span>Kirim Laporan</span></button>
@@ -320,10 +336,6 @@ export function ShiftReportPage() {
       <p>{shiftLabel(report.shift.name)} · {formatShiftDate(report.operationalDate, report.shift)} ({report.shift.startTime} – {report.shift.endTime}) · {report.reportNo}</p>
     </div>
     {message && <div className={`alert alert-${message.type}`} role={message.type === 'error' ? 'alert' : 'status'} aria-live="polite">{message.type === 'success' ? <CheckCircle2 size={18} /> : <AlertTriangle size={18} />}{message.text}</div>}
-    <div className="st-tabs st-tabs--fixed" role="group" aria-label="Pilih bagian laporan">
-      <button type="button" className={tab === 'sales' ? 'is-on' : ''} aria-pressed={tab === 'sales'} onClick={() => setTab('sales')}>Penjualan</button>
-      <button type="button" className={tab === 'inventory' ? 'is-on' : ''} aria-pressed={tab === 'inventory'} onClick={() => setTab('inventory')}>Stok barang</button>
-    </div>
 
     {tab === 'sales' ? <>
       <section className="st-summary-grid" aria-label="Ringkasan Penjualan Hari Ini">
@@ -406,13 +418,96 @@ export function ShiftReportPage() {
           </div>
         </section>
       </div>
-    </> : <section className="st-glass st-menu-section staff-inventory">
-      <InventoryChecklist lines={inventory} readOnly={readOnly} categories={master.inventoryItems} filters={inventoryFilters} onFiltersChange={setInventoryFilters} onChange={changeInventoryOutgoing} />
-      <div className="st-report-footer">
-        {actions}
-        <small id="submit-hint" className="st-submit-hint">{stateLabel} · {submitHint}</small>
+    </> : <>
+      <section className="st-summary-grid" aria-label="Ringkasan Inventori Hari Ini">
+        <button type="button" className="st-card-link" aria-pressed={stockView === 'all'} onClick={() => setStockView('all')}><SummaryCard label="Semua Barang" icon={SUMMARY_ICONS.menu} tone="mint" color="ink" value={`${inventory.length} Barang`} caption={`${stockCategories.length} kategori`} selected={stockView === 'all'} /></button>
+        <button type="button" className="st-card-link" aria-pressed={stockView === 'used'} onClick={() => setStockView(stockView === 'used' ? 'all' : 'used')}><SummaryCard label="Terpakai Hari Ini" icon={SUMMARY_ICONS.check} tone="teal" color="teal" value={`${usedLines.length} Barang`} caption={usedLines.length ? 'barang terpakai' : 'Belum ada pemakaian'} progress={inventory.length ? (usedLines.length / inventory.length) * 100 : 0} selected={stockView === 'used'} /></button>
+        <button type="button" className="st-card-link" aria-pressed={stockView === 'low'} onClick={() => setStockView(stockView === 'low' ? 'all' : 'low')}><SummaryCard label="Stok Menipis" icon={SUMMARY_ICONS.alert} tone="orange" color="orange" value={`${lowLines.length} Barang`} caption={lowLines.length ? 'Perlu restok segera' : 'Semua aman'} selected={stockView === 'low'} /></button>
+        <SummaryCard label="Status" icon={sendIcon} tone="rose" color="rose" value={report.status === 'REOPENED' ? 'Perbaiki' : 'Draf'} caption={canSubmit ? 'Siap dikirim' : 'Belum bisa dikirim'} />
+      </section>
+
+      <div className="st-split">
+        <section className="st-glass st-menu-section">
+          <div className="st-search-row">
+            <label className="st-search">
+              <img src={searchIcon} alt="" width={18} height={18} />
+              <input type="search" value={inventoryFilters.query} onChange={(event) => setInventoryFilters({ ...inventoryFilters, query: event.target.value })} aria-label="Cari nama barang" placeholder="Cari nama barang" />
+            </label>
+            <label className="st-round-btn st-round-btn-40 st-filter-select" aria-label="Pilih kategori barang">
+              <img src={filterIcon} alt="" width={18} height={18} />
+              <select value={inventoryFilters.category} onChange={(event) => setInventoryFilters({ ...inventoryFilters, category: event.target.value })} aria-label="Kategori barang">
+                <option value="Semua">Semua kategori</option>
+                {stockCategories.map((category) => <option value={category} key={category}>{category}</option>)}
+              </select>
+            </label>
+          </div>
+          <div className="st-filter-head">
+            <h2>{stockView === 'used' ? 'Barang Terpakai' : stockView === 'low' ? 'Stok Menipis' : inventoryFilters.category === 'Semua' ? 'Daftar Inventori' : inventoryFilters.category}</h2>
+            <span className="st-badge">{visibleStock.length} item</span>
+          </div>
+          <div className="st-menu-list">
+            {stockGroups.length ? stockGroups.map(([category, lines]) => <section className="st-category" key={category} aria-labelledby={`stock-${slug(category)}`}>
+              <div className="st-category-head">
+                <div className="st-category-title">
+                  <span className="st-icon-box st-icon-28 st-tone-mint"><Package size={14} /></span>
+                  <h3 id={`stock-${slug(category)}`}>{category}</h3>
+                </div>
+                <span className="st-count-pill">{lines.length} item</span>
+              </div>
+              <div className="st-category-items">{lines.map((line) => {
+                const available = roundQty(line.openingQty + line.incomingQty);
+                const excess = roundQty(Math.max(0, line.outgoingQty - available));
+                const ending = roundQty(Math.max(0, available - line.outgoingQty));
+                const low = ending <= line.minimumStockSnapshot;
+                const step = quantityStep(line.unitSnapshot);
+                return <article key={line.inventoryItemId} className="st-menu-row st-stock-row">
+                  <div className="st-menu-info">
+                    <span className="st-icon-box st-icon-40 st-tone-mint"><Package size={18} /></span>
+                    <div className="st-menu-text"><h3>{line.itemNameSnapshot}</h3><p>Stok awal {formatQty(available)} {line.unitSnapshot}</p></div>
+                  </div>
+                  <div className="st-menu-control">
+                    <div className="st-stepper">
+                      <button type="button" className="st-stepper-btn st-stepper-minus" aria-label={`Kurangi pemakaian ${line.itemNameSnapshot}`} disabled={line.outgoingQty === 0} onClick={() => changeInventoryOutgoing(applyOutgoing(line, line.outgoingQty - step))}><img src={minusIcon} alt="" width={16} height={16} /></button>
+                      <input className={`st-stepper-qty${line.outgoingQty > 0 ? ' is-active' : ''}`} type="number" inputMode={quantityInputMode(line.unitSnapshot)} min="0" step={step} value={line.outgoingQty} aria-label={`Stok keluar ${line.itemNameSnapshot}`} onFocus={(event) => event.currentTarget.select()} onKeyDown={(event) => blockInvalidQuantityKey(event, line.unitSnapshot)} onChange={(event) => changeInventoryOutgoing(applyOutgoing(line, Number(event.target.value)))} />
+                      <button type="button" className="st-stepper-btn st-stepper-plus" aria-label={`Tambah pemakaian ${line.itemNameSnapshot}`} onClick={() => changeInventoryOutgoing(applyOutgoing(line, line.outgoingQty + step))}><img src={plusIcon} alt="" width={16} height={16} /></button>
+                    </div>
+                    <span className={`st-menu-total${low ? ' is-low' : line.outgoingQty > 0 ? ' is-active' : ''}`}>Stok akhir {formatQty(ending)} {line.unitSnapshot}</span>
+                  </div>
+                  {excess > 0 && <p className="st-stock-warn" role="status"><AlertTriangle size={14} /><span>Melebihi stok sistem {formatQty(excess)} {line.unitSnapshot}. Bila benar, tetap dicatat dan diperiksa Management.</span></p>}
+                </article>;
+              })}</div>
+            </section>) : <p className="st-report-empty">{inventory.length ? 'Tidak ada barang yang cocok dengan pencarian atau filter.' : 'Belum ada barang dalam laporan ini.'}</p>}
+          </div>
+        </section>
+
+        <section className="st-glass st-report" aria-label="Laporan inventori">
+          <div className="st-report-head">
+            <div><h2>Report Inventori Hari Ini</h2><p>Rekap otomatis stok awal &amp; stok akhir</p></div>
+            <span className="st-pcs-pill">{formatQty(usedLines.reduce((sum, line) => sum + line.outgoingQty, 0))} pcs</span>
+          </div>
+          <div className="st-report-list">
+            {usedLines.length === 0 && <p className="st-report-empty">Belum ada stok keluar.</p>}
+            {usedLines.map((line) => {
+              const available = roundQty(line.openingQty + line.incomingQty);
+              return <div key={line.inventoryItemId} className="st-report-row">
+                <div><div className="st-report-name">{line.itemNameSnapshot}</div><div className="st-report-detail">Awal {formatQty(available)} {line.unitSnapshot} → Akhir {formatQty(roundQty(Math.max(0, available - line.outgoingQty)))} {line.unitSnapshot}</div></div>
+                <span className="st-out-pill">−{formatQty(line.outgoingQty)} {line.unitSnapshot}</span>
+              </div>;
+            })}
+          </div>
+          <div className="st-report-footer">
+            <div className="st-total-box"><span>Total Barang Terpakai</span><strong>{usedLines.length} Barang</strong></div>
+            <label className="st-note-field">
+              <span className="sr-only">Catatan inventori</span>
+              <textarea id="shift-note" className="st-notes" rows={2} maxLength={500} value={note} aria-required={noteRequired} aria-describedby="shift-note-help" onChange={(event) => { setNote(event.target.value); markDirty(); }} placeholder="Tambahkan catatan stok (contoh: susu bocor, perlu restok supplier)..." />
+              <small id="shift-note-help" className={noteRequired ? 'is-required' : ''}>{noteRequired ? 'Wajib diisi karena belum ada penjualan. Jelaskan kondisinya.' : 'Catatan shift (opsional).'}</small>
+            </label>
+            {actions}
+            <small id="submit-hint" className="st-submit-hint">{stateLabel} · {submitHint}</small>
+          </div>
+        </section>
       </div>
-    </section>}
+    </>}
   </div>;
 }
 

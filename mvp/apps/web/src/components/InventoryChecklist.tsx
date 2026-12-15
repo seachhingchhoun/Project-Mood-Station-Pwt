@@ -18,6 +18,22 @@ interface Props {
 const display = (value: number) => value.toLocaleString('id-ID', { maximumFractionDigits: 3 });
 const round = (value: number) => Math.round(value * 1000) / 1000;
 
+export const formatQty = display;
+export const roundQty = round;
+
+/** Hitung ulang satu baris setelah jumlah keluar diubah; qty di atas stok sistem tetap diterima. */
+export function applyOutgoing(line: InventoryLine, rawValue: number): InventoryLine {
+  const step = quantityStep(line.unitSnapshot);
+  const available = round(line.openingQty + line.incomingQty);
+  const normalized = Number.isFinite(rawValue)
+    ? step === 1 ? Math.trunc(rawValue) : round(rawValue)
+    : 0;
+  const outgoingQty = Math.max(0, normalized);
+  const expectedEndingQty = round(available - outgoingQty);
+  const actualEndingQty = Math.max(0, expectedEndingQty);
+  return { ...line, outgoingQty, expectedEndingQty, actualEndingQty, varianceQty: round(actualEndingQty - expectedEndingQty), note: undefined };
+}
+
 export function InventoryChecklist({ lines, readOnly, categories, filters, onFiltersChange, onChange }: Props) {
   const { query, status, category } = filters;
   const normalizedQuery = query.trim().toLocaleLowerCase('id-ID');
