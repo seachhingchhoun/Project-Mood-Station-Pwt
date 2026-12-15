@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../auth';
-import { ErrorState, LoadingState, StatusBadge, currency, formatDateTime, formatShiftDate, formatTime, shiftLabel } from '../components/Ui';
+import { ErrorState, LoadingState, StatusBadge, currency, formatShiftDate, formatTime, isAutoSubmitted, shiftLabel } from '../components/Ui';
 import { emptyInventoryFilters, InventoryChecklist } from '../components/InventoryChecklist';
 import type { InventoryLine, MenuItem, ShiftAccess, ShiftReport, User } from '../types';
 import { MOBILE_QUERY, useMediaQuery } from '../useMediaQuery';
@@ -20,7 +20,6 @@ interface LocalReportDraft {
   salesQty: Record<number, number>;
   inventory: InventoryLine[];
   note: string;
-  lateReason?: string;
   /** Versi laporan di server saat draft lokal ini dibuat; draft dari versi lama diabaikan. */
   baseUpdatedAt?: string;
   touchedSales: number[];
@@ -44,8 +43,8 @@ export function ShiftReportPage() {
   const [saving, setSaving] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>('idle');
   const [reopenReason, setReopenReason] = useState('');
+  const [reopenAssignee, setReopenAssignee] = useState('');
   const [cancelReason, setCancelReason] = useState('');
-  const [lateReason, setLateReason] = useState('');
   const [inventoryFilters, setInventoryFilters] = useState(emptyInventoryFilters);
   const [query, setQuery] = useState('');
   const [salesFilter, setSalesFilter] = useState<EntryFilter>('all');
@@ -54,6 +53,7 @@ export function ShiftReportPage() {
   const [touchedInventory, setTouchedInventory] = useState<Set<number>>(new Set());
   const [activeSalesId, setActiveSalesId] = useState<number | null>(null);
   const [hydrated, setHydrated] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const revisionRef = useRef(0);
   const baseUpdatedAtRef = useRef('');
   const salesInputRefs = useRef(new Map<number, HTMLInputElement>());
@@ -72,7 +72,6 @@ export function ShiftReportPage() {
         setSalesCategory('Semua');
         setInventory(localDraft?.inventory || serverReport.inventory);
         setNote(localDraft?.note ?? serverReport.shiftNote ?? '');
-        setLateReason(localDraft?.lateReason ?? '');
         const zeroSales = Object.fromEntries(masterResult.menus.map((menu) => [menu.id, 0]));
         const serverSales = Object.fromEntries(serverReport.sales.map((line) => [line.menuItemId, line.qtySold]));
         setSalesQty({ ...zeroSales, ...serverSales, ...(localDraft?.salesQty || {}) });
@@ -82,7 +81,7 @@ export function ShiftReportPage() {
         setSaveState(localDraft ? 'dirty' : 'idle');
         setHydrated(true);
       }).catch((reason) => setMessage({ type: 'error', text: reason.message }));
-  }, [id, user?.role]);
+  }, [id, user?.role, reloadKey]);
 
   useEffect(() => {
     if (report) document.title = `${report.reportNo} | Mood Station`;
@@ -90,12 +89,17 @@ export function ShiftReportPage() {
 
   const readOnly = user?.role !== 'STAFF' || !['DRAFT', 'REOPENED'].includes(report?.status || '') || (report?.status === 'DRAFT' && !report.access.canEdit);
   const canSubmit = report?.status === 'REOPENED' || Boolean(report?.access.canSubmit);
-  const lateReasonRequired = !readOnly && report?.status === 'DRAFT' && Boolean(report.access.isLate);
 
-  /** Memperbarui jendela waktu saja, tanpa menyentuh isian yang sedang dikerjakan. */
+  /** Memperbarui jendela waktu tanpa menyentuh isian, kecuali laporan sudah terkirim otomatis karena shift berakhir. */
   const refreshAccess = useCallback(async () => {
     try {
       const result = await api<{ report: ShiftReport }>(`/shift-reports/${id}`);
+      if (!['DRAFT', 'REOPENED'].includes(result.report.status)) {
+        localStorage.removeItem(localDraftKey(result.report.id));
+        setReloadKey((value) => value + 1);
+        if (isAutoSubmitted(result.report)) setMessage({ type: 'success', text: 'Shift berakhir. Laporan terkirim otomatis dengan isi terakhir yang tersimpan. Hubungi manajemen jika ada yang perlu diperbaiki.' });
+        return;
+      }
       setReport((current) => current && current.id === result.report.id ? { ...current, access: result.report.access } : current);
     } catch { /* Status waktu dicoba lagi pada pergantian berikutnya. */ }
   }, [id]);
@@ -121,14 +125,14 @@ export function ShiftReportPage() {
     if (!hydrated || !report || !master || readOnly) return;
     const timer = window.setTimeout(() => {
       const draft: LocalReportDraft = {
-        salesQty, inventory, note, lateReason, baseUpdatedAt: baseUpdatedAtRef.current,
+        salesQty, inventory, note, baseUpdatedAt: baseUpdatedAtRef.current,
         touchedSales: [...touchedSales], touchedInventory: [...touchedInventory],
         savedAt: new Date().toISOString(),
       };
       localStorage.setItem(localDraftKey(report.id), JSON.stringify(draft));
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [hydrated, report, master, readOnly, salesQty, inventory, note, lateReason, touchedSales, touchedInventory, saveState]);
+  }, [hydrated, report, master, readOnly, salesQty, inventory, note, touchedSales, touchedInventory, saveState]);
 
   useEffect(() => {
     if (!hydrated || !report || !payload || readOnly || saveState !== 'dirty') return;
@@ -146,10 +150,11 @@ export function ShiftReportPage() {
         }
       } catch {
         if (revisionRef.current === revision) setSaveState('error');
+        void refreshAccess();
       }
-    }, 3500);
+    }, 1500);
     return () => window.clearTimeout(timer);
-  }, [hydrated, report, payload, readOnly, saveState, touchedSales, touchedInventory]);
+  }, [hydrated, report, payload, readOnly, saveState, touchedSales, touchedInventory, refreshAccess]);
 
   if (!report || !master) return message?.type === 'error' ? <ErrorState message={message.text} onRetry={() => window.location.reload()} /> : <LoadingState label="Membuka laporan shift…" />;
 
@@ -174,6 +179,7 @@ export function ShiftReportPage() {
     } catch (reason) {
       setSaveState('error');
       setMessage({ type: 'error', text: reason instanceof Error ? reason.message : 'Draft gagal disimpan.' });
+      void refreshAccess();
       return null;
     } finally { setSaving(false); }
   };
@@ -189,15 +195,10 @@ export function ShiftReportPage() {
       window.setTimeout(() => document.getElementById('shift-note')?.focus(), 0);
       return;
     }
-    if (lateReasonRequired && lateReason.trim().length < 10) {
-      setMessage({ type: 'error', text: 'Tulis alasan keterlambatan minimal 10 karakter.' });
-      window.setTimeout(() => document.getElementById('late-reason')?.focus(), 0);
-      return;
-    }
     const saved = await save(); if (!saved) return;
     setSaving(true);
     try {
-      const result = await api<{ report: ShiftReport; message: string }>(`/shift-reports/${report.id}/submit`, { method: 'POST', body: lateReasonRequired ? JSON.stringify({ lateReason }) : undefined });
+      const result = await api<{ report: ShiftReport; message: string }>(`/shift-reports/${report.id}/submit`, { method: 'POST' });
       setReport(result.report); setInventory(result.report.inventory); setMessage({ type: 'success', text: result.message });
       localStorage.removeItem(localDraftKey(report.id));
     } catch (reason) {
@@ -212,10 +213,15 @@ export function ShiftReportPage() {
       document.getElementById('reopen-reason')?.focus();
       return;
     }
+    if (report.needsAssignee && !reopenAssignee) {
+      setMessage({ type: 'error', text: 'Pilih staff yang akan mengisi laporan ini.' });
+      document.getElementById('reopen-staff')?.focus();
+      return;
+    }
     setSaving(true); setMessage(null);
     try {
-      const result = await api<{ report: ShiftReport; message: string }>(`/shift-reports/${report.id}/reopen`, { method: 'POST', body: JSON.stringify({ reason: reopenReason }) });
-      setReport(result.report); setMessage({ type: 'success', text: result.message }); setReopenReason('');
+      const result = await api<{ report: ShiftReport; message: string }>(`/shift-reports/${report.id}/reopen`, { method: 'POST', body: JSON.stringify({ reason: reopenReason, ...(reopenAssignee ? { assigneeId: Number(reopenAssignee) } : {}) }) });
+      setReport(result.report); setMessage({ type: 'success', text: result.message }); setReopenReason(''); setReopenAssignee('');
     } catch (reason) {
       setMessage({ type: 'error', text: reason instanceof Error ? reason.message : 'Laporan gagal dibuka kembali.' });
     } finally { setSaving(false); }
@@ -271,21 +277,18 @@ export function ShiftReportPage() {
   const submitHint = !canSubmit
     ? `Bisa dikirim mulai ${formatTime(report.access.submitOpensAt)} WIB`
     : noteRequired && !note.trim() ? 'Isi catatan shift karena belum ada penjualan'
-      : lateReasonRequired && lateReason.trim().length < 10 ? 'Isi alasan keterlambatan'
-        : 'Siap dikirim ke rekap manajemen';
+      : `Siap dikirim ke rekap manajemen${report.status === 'DRAFT' ? `. Terkirim otomatis pukul ${formatTime(report.access.endsAt)} WIB` : ''}`;
   const submitButton = <button type="button" className="button button-primary submit-report" onClick={submit} disabled={saving || !canSubmit} aria-describedby="submit-hint">Kirim laporan <Send size={17} /></button>;
 
   return <div className={`report-page simplified-report ${!readOnly ? 'report-page-editable' : ''}`}>
     <header className="report-header">
       <button className="icon-button" onClick={() => navigate(-1)} aria-label="Kembali"><ArrowLeft size={20} /></button>
-      <div><span className="context-label">{report.reportNo}</span><h1>{shiftLabel(report.shift.name)} · {formatShiftDate(report.operationalDate, report.shift)}</h1><p>{report.shift.startTime}–{report.shift.endTime} WIB · Diisi oleh {report.submittedByName}</p></div>
+      <div><span className="context-label">{report.reportNo}</span><h1>{shiftLabel(report.shift.name)} · {formatShiftDate(report.operationalDate, report.shift)}</h1><p>{report.shift.startTime}–{report.shift.endTime} WIB · {report.needsAssignee ? 'Belum diisi staff' : `Diisi oleh ${report.submittedByName}`}</p></div>
       <StatusBadge status={report.status} />
     </header>
 
     {message && <div className={`alert alert-${message.type}`} role={message.type === 'error' ? 'alert' : 'status'} aria-live="polite">{message.type === 'success' ? <CheckCircle2 size={18} /> : <AlertTriangle size={18} />}{message.text}</div>}
-    {report.status === 'DRAFT' && (readOnly || report.access.isLate) && <div className={`shift-window-note window-${report.access.state.toLowerCase()}`}><Clock3 size={19} /><div><strong>{shiftWindowTitle(report.access.state)}</strong><span>{report.access.message}</span></div></div>}
-
-    {lateReasonRequired && <section className="late-reason-box"><label htmlFor="late-reason">Alasan terlambat <b className="required-mark">Wajib</b><small id="late-reason-help">Minimal 10 karakter. Management akan melihat alasan ini. Batas akhir {formatDateTime(report.access.lateUntil)} WIB.</small><textarea id="late-reason" aria-describedby="late-reason-help" aria-required="true" maxLength={400} value={lateReason} onChange={(event) => setLateReason(event.target.value)} placeholder="Contoh: internet cafe mati sampai shift berakhir" /></label></section>}
+    {report.status === 'DRAFT' && readOnly && <div className={`shift-window-note window-${report.access.state.toLowerCase()}`}><Clock3 size={19} /><div><strong>{shiftWindowTitle(report.access.state)}</strong><span>{report.access.message}</span></div></div>}
 
     <div className="report-layout">
       <section className="report-form panel">
@@ -354,7 +357,7 @@ export function ShiftReportPage() {
         <div className="summary-list"><div><span><ClipboardList size={17} /> Item terjual</span><strong>{totals.qty}</strong></div><div><span>Total penjualan</span><strong>{currency(totals.sales)}</strong></div><div><span>Total komisi</span><strong>{currency(totals.commission)}</strong></div><div><span>Menu tersedia</span><strong>{master.menus.length}</strong></div><div><span>Barang stok</span><strong>{inventory.length}</strong></div></div>
         {report.flags.length > 0 && <div className="recorded-flags"><strong>Data perlu diperiksa</strong>{report.flags.map((flag) => <span key={flag.id}><AlertTriangle size={15} />{flag.message}</span>)}</div>}
         {!readOnly ? <div className="summary-actions"><button type="button" className="button button-secondary button-wide" onClick={save} disabled={saving}><Save size={17} /> Simpan sekarang</button></div> : <div className="locked-note"><CheckCircle2 size={22} /><div><strong>{report.status === 'DRAFT' ? (report.access.canEdit ? 'Belum dikirim staff' : 'Waktu input sudah ditutup') : report.status === 'REOPENED' ? 'Menunggu perbaikan staff' : 'Laporan sudah dikunci'}</strong><span>{report.status === 'DRAFT' ? report.access.message : report.status === 'REOPENED' ? `Laporan dikembalikan kepada ${report.submittedByName}.` : 'Manajemen perlu membuka kembali laporan sebelum dapat dikoreksi.'}</span></div></div>}
-        {user?.role === 'MANAGEMENT' && report.status === 'RECORDED' && <div className="reopen-box"><strong>Buka kembali laporan</strong><p>Gunakan hanya jika ada data yang harus diperbaiki. Staff yang semula mengisi laporan akan melakukan koreksi.</p><label htmlFor="reopen-reason">Alasan perbaikan <small id="reopen-help">Minimal 10 karakter.</small><textarea id="reopen-reason" aria-describedby="reopen-help" aria-invalid={reopenReason.length > 0 && reopenReason.trim().length < 10} value={reopenReason} onChange={(event) => setReopenReason(event.target.value)} placeholder="Contoh: jumlah stok akhir perlu dikoreksi" /></label><button type="button" className="button button-warning button-wide" onClick={reopen} disabled={saving}><AlertTriangle size={16} /> Buka untuk diperbaiki</button></div>}
+        {user?.role === 'MANAGEMENT' && report.status === 'RECORDED' && <div className="reopen-box"><strong>Buka kembali laporan</strong><p>{report.needsAssignee ? 'Tidak ada staff yang mengisi laporan ini. Pilih staff yang bertugas agar dapat melengkapinya.' : `Gunakan jika laporan belum lengkap atau ada data yang harus diperbaiki. ${report.submittedByName} akan melakukan koreksi.`}</p>{report.needsAssignee && <ReopenStaffField value={reopenAssignee} onChange={setReopenAssignee} />}<label htmlFor="reopen-reason">Alasan perbaikan <small id="reopen-help">Minimal 10 karakter.</small><textarea id="reopen-reason" aria-describedby="reopen-help" aria-invalid={reopenReason.length > 0 && reopenReason.trim().length < 10} value={reopenReason} onChange={(event) => setReopenReason(event.target.value)} placeholder="Contoh: jumlah stok akhir perlu dikoreksi" /></label><button type="button" className="button button-warning button-wide" onClick={reopen} disabled={saving}><AlertTriangle size={16} /> Buka untuk diperbaiki</button></div>}
         {user?.role === 'MANAGEMENT' && ['DRAFT', 'REOPENED'].includes(report.status) && <AssignBox report={report} onAssigned={(next, text) => { setReport(next); setMessage({ type: 'success', text }); }} />}
         {user?.role === 'MANAGEMENT' && report.status === 'DRAFT' && <div className="cancel-draft-box"><strong>Batalkan draft ini</strong><p>Gunakan jika laporan dibuat untuk tanggal atau shift yang keliru. Riwayat pembatalan tetap disimpan.</p><label htmlFor="cancel-reason">Alasan pembatalan <small id="cancel-help">Minimal 10 karakter.</small><textarea id="cancel-reason" aria-describedby="cancel-help" aria-invalid={cancelReason.length > 0 && cancelReason.trim().length < 10} value={cancelReason} onChange={(event) => setCancelReason(event.target.value)} placeholder="Contoh: draft dibuat pada shift yang salah" /></label><button type="button" className="button button-danger button-wide" onClick={cancelDraft} disabled={saving}><AlertTriangle size={16} /> Batalkan draft</button></div>}
         </details>
@@ -366,17 +369,33 @@ export function ShiftReportPage() {
   </div>;
 }
 
-function AssignBox({ report, onAssigned }: { report: ShiftReport; onAssigned: (report: ShiftReport, message: string) => void }) {
+/** Staff aktif yang dapat ditunjuk; null selama dimuat. */
+function useActiveStaff(onError: (message: string) => void) {
   const [staff, setStaff] = useState<User[] | null>(null);
+  const onErrorRef = useRef(onError);
+  useEffect(() => {
+    api<{ users: (User & { isActive: boolean })[] }>('/master')
+      .then((result) => setStaff(result.users.filter((item) => item.role === 'STAFF' && item.isActive)))
+      .catch(() => onErrorRef.current('Daftar staff gagal dimuat. Muat ulang halaman untuk mencoba lagi.'));
+  }, []);
+  return staff;
+}
+
+function ReopenStaffField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const [error, setError] = useState('');
+  const staff = useActiveStaff(setError);
+  return <>
+    {error && <p className="assign-error" role="alert">{error}</p>}
+    <label htmlFor="reopen-staff">Staff yang mengisi<select id="reopen-staff" value={value} disabled={!staff?.length} onChange={(event) => onChange(event.target.value)}><option value="">{staff && !staff.length ? 'Tidak ada staff aktif' : 'Pilih staff'}</option>{staff?.map((item) => <option key={item.id} value={item.id}>{item.fullName}</option>)}</select></label>
+  </>;
+}
+
+function AssignBox({ report, onAssigned }: { report: ShiftReport; onAssigned: (report: ShiftReport, message: string) => void }) {
   const [assigneeId, setAssigneeId] = useState('');
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  useEffect(() => {
-    api<{ users: (User & { isActive: boolean })[] }>('/master')
-      .then((result) => setStaff(result.users.filter((item) => item.role === 'STAFF' && item.isActive)))
-      .catch(() => setError('Daftar staff gagal dimuat. Muat ulang halaman untuk mencoba lagi.'));
-  }, []);
+  const staff = useActiveStaff(setError);
   const candidates = staff?.filter((item) => item.id !== report.submittedBy) || [];
   const assign = async () => {
     if (!assigneeId) { setError('Pilih staff pengganti.'); document.getElementById('assign-staff')?.focus(); return; }
@@ -418,7 +437,7 @@ const rebaseLocalDraft = (reportId: number, baseUpdatedAt: string) => {
 /** Jeda menuju pergantian status waktu berikutnya, dihitung dari jam server. */
 const nextAccessChange = (access: ShiftAccess) => {
   const now = Date.parse(access.serverNow);
-  const upcoming = [access.startsAt, access.submitOpensAt, access.endsAt, access.lateUntil]
+  const upcoming = [access.startsAt, access.submitOpensAt, access.endsAt]
     .map((value) => Date.parse(value) - now).filter((delay) => delay >= 0);
   return upcoming.length ? Math.min(...upcoming) + 1000 : null;
 };
@@ -432,4 +451,4 @@ const groupBy = <T,>(items: T[], getKey: (item: T) => string): [string, T[]][] =
 };
 const slug = (value: string) => value.toLocaleLowerCase('id-ID').replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
 const saveStateLabel = (state: SaveState, readOnly: boolean | null | undefined) => readOnly ? 'Mode lihat' : ({ idle: 'Belum ada perubahan', dirty: 'Tersimpan di perangkat', saving: 'Menyimpan ke server…', saved: 'Tersimpan otomatis', error: 'Server belum tersambung' }[state]);
-const shiftWindowTitle = (state: ShiftReport['access']['state']) => ({ ACTIVE: 'Shift sedang aktif', LATE: 'Laporan terlambat', UPCOMING: 'Shift belum dimulai', EXPIRED: 'Batas input sudah lewat' }[state]);
+const shiftWindowTitle = (state: ShiftReport['access']['state']) => ({ ACTIVE: 'Shift sedang aktif', UPCOMING: 'Shift belum dimulai', EXPIRED: 'Batas input sudah lewat' }[state]);

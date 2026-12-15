@@ -113,8 +113,9 @@ export function calculateInventoryLines(
   });
 }
 
-export function createOperationalFlags(lines: InventoryLine[], nextFlagId: () => number, lateReason?: string): ReportFlag[] {
+export function createOperationalFlags(lines: InventoryLine[], nextFlagId: () => number, lateReason?: string, autoFlag?: Pick<ReportFlag, 'severity' | 'message'>): ReportFlag[] {
   const flags: ReportFlag[] = [];
+  if (autoFlag) flags.push({ id: nextFlagId(), type: 'AUTO_SUBMITTED', ...autoFlag, isResolved: false });
   if (lateReason) {
     flags.push({
       id: nextFlagId(),

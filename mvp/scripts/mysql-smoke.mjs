@@ -35,6 +35,8 @@ const signIn = async (email, password) => {
   return call('/auth/change-password', { token: session.token, method: 'POST', body: { currentPassword: password, newPassword: `${password}Baru` } });
 };
 const at = (time, minutes = 0) => new Date(new Date(time).getTime() + minutes * 60_000).toISOString();
+// DATETIME MySQL berpresisi detik; beri jeda agar urutan waktu laporan dan pergerakan stok jelas.
+const nextSecond = () => new Promise((resolve) => setTimeout(resolve, 1100));
 const lines = (report, used = {}) => report.inventory.map(({ inventoryItemId }) => ({ inventoryItemId, outgoingQty: used[inventoryItemId] ?? 0 }));
 
 const health = await call('/health');
@@ -55,11 +57,12 @@ const date = at(`${['2030-01-01', ...existing].sort().at(-1)}T12:00:00Z`, 3 * 14
 const shift = master.shifts.find((item) => item.id === Math.max(...master.shifts.map((entry) => entry.id)));
 const probe = (await call('/shift-reports', { token: staff, method: 'POST', now: `${date}T${shift.startTime}:00+07:00`, body: { shiftId: shift.id, operationalDate: date } })).report;
 const onTime = at(probe.access.submitOpensAt, 5);
-const late = at(probe.access.endsAt, 90);
+const ended = probe.access.endsAt;
 const menuId = master.menus.find((menu) => menu.isActive).id;
 
 // 1. Pembelian harus ikut terhitung pada stok awal draft berikutnya.
 const item = probe.inventory[0];
+await nextSecond();
 await call('/purchases', { token: management, method: 'POST', body: { purchaseDate: date, lines: [{ inventoryItemId: item.inventoryItemId, quantity: 17, unitCost: 100 }] } });
 await call(`/shift-reports/${probe.id}/cancel`, { token: management, method: 'POST', body: { reason: 'Smoke test membuka ulang draft.' } });
 const report = (await call('/shift-reports', { token: staff, method: 'POST', now: onTime, body: { shiftId: shift.id, operationalDate: date } })).report;
@@ -73,40 +76,51 @@ const assigned = await call(`${path}/assign`, { token: management, method: 'POST
 assert.equal(assigned.report.submittedBy, created.user.id);
 await call(path, { token: staff, expect: 403 });
 
-// 3. Kirim terlambat dengan qty keluar melebihi stok.
+// 3. Shift berakhir sebelum dikirim: isi terakhir terkirim otomatis, termasuk qty keluar yang melebihi stok.
 const opening = item.openingQty + 17;
 const body = { sales: [{ menuItemId: menuId, qtySold: 2 }], inventory: lines(report, { [item.inventoryItemId]: opening + 5 }), shiftNote: 'Smoke test MySQL.' };
-await call(path, { token: other.token, method: 'PUT', now: late, body });
-await call(`${path}/submit`, { token: other.token, method: 'POST', now: late, expect: 422 });
-const submitted = (await call(`${path}/submit`, { token: other.token, method: 'POST', now: late, body: { lateReason: 'Smoke test keterlambatan.' } })).report;
+await call(path, { token: other.token, method: 'PUT', now: onTime, body });
+await call(`${path}/submit`, { token: other.token, method: 'POST', now: ended, expect: 409 });
+const submitted = (await call(path, { token: other.token, now: ended })).report;
 assert.equal(submitted.status, 'RECORDED');
-assert.equal(submitted.lateReason, 'Smoke test keterlambatan.');
+assert.equal(submitted.submittedBy, created.user.id);
+assert.equal(submitted.totals.totalQty, 2);
 const line = submitted.inventory.find((entry) => entry.inventoryItemId === item.inventoryItemId);
 assert.deepEqual([line.expectedEndingQty, line.actualEndingQty, line.varianceQty], [-5, 0, 5]);
-assert.deepEqual(submitted.flags.map((flag) => `${flag.type}:${flag.severity}`).sort(), ['LATE_SUBMISSION:WARNING', 'STOCK_CONTINUITY:CRITICAL']);
+assert.deepEqual(submitted.flags.map((flag) => `${flag.type}:${flag.severity}`).sort(), ['AUTO_SUBMITTED:WARNING', 'STOCK_CONTINUITY:CRITICAL']);
+const autoAudit = (await call('/audit-logs?limit=100', { token: management })).auditLogs.find((entry) => entry.action === 'AUTO_SUBMIT' && entry.entityId === report.id);
+assert.equal(autoAudit.actorName, 'Sistem');
 
-// 4. Reopen dan resubmit; penanda terlambat tetap ada.
+// 4. Reopen dan resubmit; penanda otomatis hilang setelah dikoreksi.
 await call(`${path}/reopen`, { token: management, method: 'POST', body: { reason: 'Smoke test reopen dan resubmit.' } });
 await call(path, { token: other.token, method: 'PUT', body: { ...body, sales: [{ menuItemId: menuId, qtySold: 3 }], inventory: lines(report, { [item.inventoryItemId]: 1 }) } });
 const resubmitted = (await call(`${path}/submit`, { token: other.token, method: 'POST' })).report;
 assert.equal(resubmitted.totals.totalQty, 3);
-assert.deepEqual(resubmitted.flags.map((flag) => flag.type), ['LATE_SUBMISSION']);
+assert.deepEqual(resubmitted.flags.map((flag) => flag.type), []);
 
-// 5. Laporan terlambat milik shift yang lebih lama tetap mengurangi stok sistem.
+// 5. Shift sebelumnya tidak dibuka siapa pun: laporan kosong dibuka kembali untuk staff, dan koreksinya tetap mengubah stok sistem.
 const stock = async () => (await call('/inventory-operations', { token: management })).positions.find((entry) => entry.inventoryItemId === item.inventoryItemId).quantity;
 const previousDate = at(`${date}T12:00:00Z`, -1440).slice(0, 10);
 const before = await stock();
-assert.ok(before >= 2, 'Stok uji tidak cukup.');
-// DATETIME MySQL berpresisi detik; beri jeda agar urutan waktu laporan dan pergerakan stok jelas.
-await new Promise((resolve) => setTimeout(resolve, 1100));
-const closing = (await call('/shift-reports', { token: staff, method: 'POST', now: `${previousDate}T${shift.startTime}:00+07:00`, body: { shiftId: shift.id, operationalDate: previousDate } })).report;
-const lateNow = at(closing.access.endsAt, 30);
-await call(`/shift-reports/${closing.id}`, { token: staff, method: 'PUT', now: lateNow, body: { sales: [], inventory: lines(closing, { [item.inventoryItemId]: 2 }), shiftNote: 'Smoke test stok terlambat.' } });
-await call(`/shift-reports/${closing.id}/submit`, { token: staff, method: 'POST', now: lateNow, body: { lateReason: 'Smoke test stok terlambat.' } });
+assert.ok(before >= 5, 'Stok uji tidak cukup.');
+await nextSecond();
+const empty = (await call('/shift-reports', { token: management })).reports.find((entry) => entry.shiftId === shift.id && entry.operationalDate === previousDate);
+assert.deepEqual([empty.status, empty.needsAssignee, empty.flags.find((flag) => flag.type === 'AUTO_SUBMITTED').severity], ['RECORDED', true, 'CRITICAL']);
+const emptyPath = `/shift-reports/${empty.id}`;
+const reopenReason = 'Smoke test laporan kosong.';
+await call(`${emptyPath}/reopen`, { token: management, method: 'POST', body: { reason: reopenReason }, expect: 422 });
+const correct = async (qty, assigneeId) => {
+  await call(`${emptyPath}/reopen`, { token: management, method: 'POST', body: { reason: reopenReason, assigneeId } });
+  await call(emptyPath, { token: staff, method: 'PUT', body: { sales: [], inventory: lines(empty, { [item.inventoryItemId]: qty }), shiftNote: 'Smoke test koreksi stok.' } });
+  return (await call(`${emptyPath}/submit`, { token: staff, method: 'POST' })).report;
+};
+assert.equal((await correct(2, staffSession.user.id)).submittedBy, staffSession.user.id);
 assert.equal(await stock(), before - 2);
+await correct(5);
+assert.equal(await stock(), before - 5);
 
 // 5b. Pagi dan Malam tumpang tindih: draft Malam dibuka sebelum Pagi dikirim, stok awalnya tetap mengikuti Pagi.
-await new Promise((resolve) => setTimeout(resolve, 1100));
+await nextSecond();
 const overlapDate = at(`${date}T12:00:00Z`, 1440).slice(0, 10);
 const open = async (code) => (await call('/shift-reports', { token: staff, method: 'POST', now: `${overlapDate}T16:45:00+07:00`, body: { shiftId: master.shifts.find((entry) => entry.code === code).id, operationalDate: overlapDate } })).report;
 const fill = (entry, qty, time) => call(`/shift-reports/${entry.id}`, { token: staff, method: 'PUT', now: `${overlapDate}T${time}:00+07:00`, body: { sales: [{ menuItemId: menuId, qtySold: 1 }], inventory: lines(entry, { [item.inventoryItemId]: qty }) } });

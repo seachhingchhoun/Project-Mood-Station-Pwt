@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import mysql, { type Pool, type PoolConnection, type ResultSetHeader, type RowDataPacket } from 'mysql2/promise';
 import { calculateInventoryLines, calculateSalesLines, calculateSystemInventoryLines, createOperationalFlags } from './calculations.js';
-import { beverageSalesEntityId, DemoStore, type AdjustmentInput, type BeverageSalesInput, type InventoryItemInput, type MenuInput, type PurchaseInput, type ShiftInput, type UserInput } from './store.js';
+import { beverageSalesEntityId, DemoStore, SYSTEM_EMAIL, SYSTEM_NAME, type AdjustmentInput, type BeverageSalesInput, type InventoryItemInput, type MenuInput, type PurchaseInput, type ShiftInput, type StockCorrection, type UserInput } from './store.js';
 import type { AuditLog, InventoryLine, Purchase, ReportFlag, Role, SalesLine, ShiftReport, StockAdjustment, StockMovement } from './types.js';
 import { assertQuantityMatchesUnit } from './quantity.js';
 
@@ -25,6 +25,7 @@ export class MySqlStore extends DemoStore {
   override async initialize() {
     await this.pool.query('SELECT 1');
     try {
+      await this.ensureSystemUser();
       await this.reload();
     } catch (error) {
       if (hasCode(error, 'ER_NO_SUCH_TABLE')) {
@@ -33,6 +34,22 @@ export class MySqlStore extends DemoStore {
       throw error;
     }
     console.log(`MySQL persistence ready (${this.users.length} users, ${this.reports.length} reports).`);
+  }
+
+  /** Waktu pembuatan akun ini menandai kapan kirim otomatis mulai berlaku pada database. */
+  private async ensureSystemUser() {
+    const find = () => this.pool.query<Row[]>('SELECT UNIX_TIMESTAMP(created_at) AS since FROM users WHERE email = ?', [SYSTEM_EMAIL]);
+    let [rows] = await find();
+    if (!rows[0]) {
+      await this.pool.execute(
+        `INSERT IGNORE INTO users (role_id, full_name, username, email, password_hash, is_active, must_change_password)
+         SELECT id, ?, ?, ?, '!', FALSE, FALSE FROM roles WHERE code = 'STAFF'`,
+        [SYSTEM_NAME, SYSTEM_EMAIL, SYSTEM_EMAIL],
+      );
+      [rows] = await find();
+    }
+    if (!rows[0]) throw new Error('Role STAFF belum tersedia. Jalankan: npm.cmd run db:setup -w @moodstation/api');
+    this.autoSubmitSince = new Date(num(rows[0].since) * 1000);
   }
 
   override async close() {
@@ -150,13 +167,14 @@ export class MySqlStore extends DemoStore {
     }
   }
 
-  override async submit(report: ShiftReport, lateReason?: string) {
+  override async submit(report: ShiftReport, automatic = false) {
     const connection = await this.pool.getConnection();
     try {
       await connection.beginTransaction();
       const locked = await this.lockReport(connection, report.id);
       const fromStatus = String(locked.status);
       if (!['DRAFT', 'REOPENED'].includes(fromStatus)) throw conflict('Laporan sudah dikirim.');
+      const actorId = automatic ? this.systemUserId : report.submittedBy;
 
       const inventory = this.withCurrentOpening(report);
       for (const [index, line] of inventory.entries()) {
@@ -168,36 +186,29 @@ export class MySqlStore extends DemoStore {
       }
 
       await connection.execute(
-        `UPDATE shift_reports SET status = 'SUBMITTED', submitted_at = NOW(), late_reason = COALESCE(?, late_reason),
+        `UPDATE shift_reports SET status = 'SUBMITTED', submitted_at = NOW(),
            record_version = record_version + 1 WHERE id = ?`,
-        [lateReason || null, report.id],
+        [report.id],
       );
       await connection.execute(
         `INSERT INTO report_status_history (shift_report_id, from_status, to_status, changed_by, reason)
-         VALUES (?, ?, 'SUBMITTED', ?, 'Validasi final laporan selesai.')`,
-        [report.id, fromStatus, report.submittedBy],
+         VALUES (?, ?, 'SUBMITTED', ?, ?)`,
+        [report.id, fromStatus, actorId, automatic ? 'Dikirim otomatis saat shift berakhir.' : 'Validasi final laporan selesai.'],
       );
 
       await connection.execute('DELETE FROM report_flags WHERE shift_report_id = ?', [report.id]);
-      const flags = createOperationalFlags(inventory, () => 0, lateReason || report.lateReason);
+      const flags = createOperationalFlags(inventory, () => 0, report.lateReason, automatic ? this.autoFlag(report) : undefined);
       for (const flag of flags) await this.insertFlag(connection, report.id, flag);
-      const corrections = fromStatus === 'DRAFT' && lateReason ? this.lateStockCorrections(report) : [];
-      for (const correction of corrections) {
-        await connection.execute(
-          `INSERT INTO stock_movements (inventory_item_id, movement_type, quantity_delta, note, recorded_by)
-           VALUES (?, 'ADJUSTMENT_OUT', ?, ?, ?)`,
-          [correction.inventoryItemId, correction.quantityDelta, correction.note, report.submittedBy],
-        );
-      }
+      if (automatic || fromStatus === 'REOPENED') await this.insertCorrections(connection, this.stockCorrections(report, inventory, 'OUT'), actorId);
 
       await connection.execute(
-        `UPDATE shift_reports SET status = 'RECORDED', recorded_at = NOW(), record_version = record_version + 1 WHERE id = ?`,
+        `UPDATE shift_reports SET status = 'RECORDED', recorded_at = COALESCE(recorded_at, NOW()), record_version = record_version + 1 WHERE id = ?`,
         [report.id],
       );
       await connection.execute(
         `INSERT INTO report_status_history (shift_report_id, from_status, to_status, changed_by, reason)
          VALUES (?, 'SUBMITTED', 'RECORDED', ?, 'Laporan valid direkam otomatis tanpa approval per shift.')`,
-        [report.id, report.submittedBy],
+        [report.id, actorId],
       );
       if (fromStatus === 'REOPENED') {
         await connection.execute(
@@ -205,7 +216,7 @@ export class MySqlStore extends DemoStore {
           [report.id],
         );
       }
-      await this.insertAudit(connection, report.submittedBy, 'SUBMIT', 'shift_report', report.id, { status: fromStatus }, { status: 'RECORDED', flagCount: flags.length, ...(lateReason ? { lateReason } : {}) });
+      await this.insertAudit(connection, actorId, automatic ? 'AUTO_SUBMIT' : 'SUBMIT', 'shift_report', report.id, { status: fromStatus }, { status: 'RECORDED', flagCount: flags.length });
       await connection.commit();
       await this.reload();
       return this.requireReport(report.id);
@@ -411,6 +422,8 @@ export class MySqlStore extends DemoStore {
       await connection.beginTransaction();
       const locked = await this.lockReport(connection, reportId);
       if (String(locked.status) !== 'RECORDED') throw conflict('Hanya laporan RECORDED yang dapat dibuka kembali.');
+      const report = this.requireReport(reportId);
+      await this.insertCorrections(connection, this.stockCorrections(report, report.inventory, 'IN'), actorId);
       await connection.execute(`UPDATE shift_reports SET status = 'REOPENED', record_version = record_version + 1 WHERE id = ?`, [reportId]);
       await connection.execute(`INSERT INTO report_reopens (shift_report_id, reopened_by, reason) VALUES (?, ?, ?)`, [reportId, actorId, reason]);
       await connection.execute(
@@ -668,11 +681,20 @@ export class MySqlStore extends DemoStore {
     );
   }
 
+  private async insertCorrections(connection: PoolConnection, corrections: StockCorrection[], actorId: number) {
+    for (const correction of corrections) {
+      await connection.execute(
+        `INSERT INTO stock_movements (inventory_item_id, movement_type, quantity_delta, note, recorded_by) VALUES (?, ?, ?, ?, ?)`,
+        [correction.inventoryItemId, correction.movementType, correction.quantityDelta, correction.note ?? null, actorId],
+      );
+    }
+  }
+
   private async insertFlag(connection: PoolConnection, reportId: number, flag: ReportFlag) {
     await connection.execute(
       `INSERT INTO report_flags (shift_report_id, flag_type, severity, message, is_resolved)
        VALUES (?, ?, ?, ?, FALSE)`,
-      [reportId, flag.type, flag.severity, flag.message],
+      [reportId, flag.type === 'AUTO_SUBMITTED' ? AUTO_FLAG_DB : flag.type, flag.severity, flag.message],
     );
   }
 
@@ -701,8 +723,11 @@ const mapInventory = (row: Row): InventoryLine => ({
   minimumStockSnapshot: num(row.minimum_stock_snapshot), varianceToleranceSnapshot: num(row.variance_tolerance_snapshot), note: optional(row.note),
 });
 
+/** Penanda kirim otomatis memakai nilai ENUM yang sudah ada, jadi tabel report_flags tidak perlu diubah. */
+const AUTO_FLAG_DB = 'OTHER';
+
 const mapFlag = (row: Row): ReportFlag => ({
-  id: num(row.id), type: str(row.flag_type) as ReportFlag['type'], severity: str(row.severity) as ReportFlag['severity'],
+  id: num(row.id), type: (str(row.flag_type) === AUTO_FLAG_DB ? 'AUTO_SUBMITTED' : str(row.flag_type)) as ReportFlag['type'], severity: str(row.severity) as ReportFlag['severity'],
   message: str(row.message), isResolved: bool(row.is_resolved),
 });
 

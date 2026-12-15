@@ -1,4 +1,4 @@
-import { ACCOUNTS, stockOut, uniqueId } from './helpers';
+import { ACCOUNTS, addDays, stockOut, uniqueId } from './helpers';
 
 const apiUrl = () => Cypress.expose('apiUrl');
 
@@ -45,11 +45,22 @@ Cypress.Commands.add('loginBySession', (account = 'staff', path = '/') =>
 Cypress.Commands.add('useDemoTime', (demoNow) =>
   cy.intercept({ url: '**/api/**', middleware: true }, (request) => { request.headers['x-demo-now'] = demoNow; }));
 
+/** 16.45 WIB pada bulan setelah laporan paling baru, untuk test yang membutuhkan laporan stok terakhir. */
+Cypress.Commands.add('newestDemoNow', (managementToken) =>
+  cy.api({ path: '/recaps', token: managementToken })
+    .then(({ body }) => addDays(`${body.monthly.at(-1).reportMonth}-28T16:45:00+07:00`, 7)));
+
 Cypress.Commands.add('createDraft', ({ token, demoNow, shiftId = 1, operationalDate }) =>
   cy.api({ method: 'POST', path: '/shift-reports', token, demoNow, body: { shiftId, operationalDate } }).then((response) => {
     expect(response.status, 'draft dibuat').to.eq(201);
     return response.body.report;
   }));
+
+/** Laporan shift Pagi pada tanggal `demoNow` yang dibuat sistem karena tidak ada staff yang membukanya. */
+Cypress.Commands.add('emptyReport', ({ demoNow }) =>
+  cy.apiLogin('staff')
+    .then(({ token }) => cy.api({ path: '/dashboard/staff', token, demoNow }))
+    .then(({ body }) => body.availableShifts.find((shift) => shift.id === 1).report));
 
 /** Membuat, mengisi, dan mengirim laporan shift Pagi. */
 Cypress.Commands.add('createRecordedReport', ({ token, demoNow }) =>

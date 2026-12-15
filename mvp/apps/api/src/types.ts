@@ -73,7 +73,7 @@ export interface InventoryLine {
 
 export interface ReportFlag {
   id: number;
-  type: 'LATE_SUBMISSION' | 'INVENTORY_VARIANCE' | 'LOW_STOCK' | 'STOCK_CONTINUITY' | 'UNUSUAL_VALUE';
+  type: 'AUTO_SUBMITTED' | 'LATE_SUBMISSION' | 'INVENTORY_VARIANCE' | 'LOW_STOCK' | 'STOCK_CONTINUITY' | 'UNUSUAL_VALUE';
   severity: 'INFO' | 'WARNING' | 'CRITICAL';
   message: string;
   isResolved: boolean;
@@ -87,7 +87,7 @@ export interface ShiftReport {
   submittedBy: number;
   status: ReportStatus;
   shiftNote?: string;
-  /** Terisi hanya bila laporan dikirim setelah shift berakhir. */
+  /** Hanya ada pada laporan lama, dari masa ketika laporan terlambat masih bisa dikirim staff. */
   lateReason?: string;
   sales: SalesLine[];
   inventory: InventoryLine[];

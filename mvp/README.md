@@ -7,7 +7,7 @@ Vertical slice aplikasi laporan penjualan dan inventory akhir shift Mood Station
 - login untuk role `STAFF` dan `MANAGEMENT` tanpa self-registration;
 - dashboard Staff berfokus pada satu tugas shift, dengan jadwal lain dan riwayat sebagai rincian;
 - deteksi shift otomatis berdasarkan waktu server Asia/Jakarta;
-- draft dapat diisi saat shift aktif, lalu masih bisa dikirim terlambat selama 24 jam dengan alasan wajib;
+- draft dapat diisi saat shift aktif dan terkirim otomatis dengan isi terakhirnya begitu shift berakhir; koreksi setelah itu lewat "buka kembali" oleh Management;
 - submit dibuka 30 menit sebelum shift selesai;
 - staff pertama yang membuka laporan menjadi satu-satunya `submitted_by`;
 - qty penjualan wajib bilangan bulat pada UI, API, domain, dan database;
@@ -67,11 +67,12 @@ Akun di atas hanya untuk validasi lokal dan tidak boleh digunakan pada produksi.
 - Shift malam menggunakan tanggal saat shift dimulai sebagai tanggal operasional.
 - Draft dapat diisi selama shift aktif.
 - Submit tersedia sejak 30 menit sebelum shift berakhir sampai jam selesai shift. Tidak ada masa tenggang.
-- Setelah shift berakhir, laporan masih dapat diisi dan dikirim selama 24 jam lewat daftar "Laporan terlewat". Alasan minimal 10 karakter wajib diisi dan laporan ditandai `LATE_SUBMISSION`.
-- Setelah 24 jam tersebut laporan terkunci.
-- Catatan shift wajib diisi apabila tidak ada penjualan.
+- Begitu shift berakhir, draft yang belum dikirim direkam otomatis dengan isi terakhir yang tersimpan dan ditandai `AUTO_SUBMITTED`. Staff tidak dapat mengubahnya lagi.
+- Shift yang tidak dibuka siapa pun mendapat laporan kosong milik akun `Sistem` (tanpa login). Saat membukanya kembali, Management memilih staff yang akan mengisinya.
+- Pengirim otomatis berjalan di API setiap 30 detik. Jika API sempat mati, shift yang berakhir dalam tujuh hari terakhir dikejar saat API menyala lagi.
+- Catatan shift wajib diisi apabila tidak ada penjualan, kecuali pada kiriman otomatis.
 - Satu kombinasi tanggal operasional dan shift hanya memiliki satu laporan.
-- Management dapat membuka kembali laporan sebagai mekanisme pengecualian pada tahap berikutnya.
+- Management dapat membuka kembali laporan yang belum lengkap atau salah. Laporan itu tetap terbuka sampai staff mengirimnya lagi, dan stok sistem ikut terkoreksi.
 
 Logo yang digunakan aplikasi tersimpan di `apps/web/public/brand/mood-station-logo.png` dan diturunkan dari profil Instagram resmi yang diberikan mitra.
 

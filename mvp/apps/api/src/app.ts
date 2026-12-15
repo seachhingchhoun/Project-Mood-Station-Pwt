@@ -4,10 +4,11 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import helmet from 'helmet';
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
+import { closeEndedShifts } from './autoSubmit.js';
 import { authenticate, type AuthRequest, requirePasswordChanged, requireRole, signToken } from './auth.js';
 import { sumSales } from './calculations.js';
 import { buildBeverageForecast } from './forecast.js';
-import { accessForReport, buildShiftAccess, findLateShifts, resolveRequestTime } from './shiftAccess.js';
+import { accessForReport, buildShiftAccess, resolveRequestTime } from './shiftAccess.js';
 import { store, toJakartaDate } from './dataStore.js';
 import type { ShiftReport } from './types.js';
 
@@ -37,9 +38,7 @@ const shiftMasterSchema = z.object({
   name: z.string().trim().min(2).max(80), startTime: timeSchema, endTime: timeSchema,
   crossesMidnight: z.boolean(),
 });
-const reopenSchema = z.object({ reason: z.string().trim().min(10).max(500) });
-// Batas 400 karakter karena alasan ikut ditulis ke report_flags.message (VARCHAR 500).
-const submitSchema = z.object({ lateReason: z.string().trim().min(10).max(400).optional() });
+const reopenSchema = z.object({ reason: z.string().trim().min(10).max(500), assigneeId: z.number().int().positive().optional() });
 const assignSchema = z.object({ assigneeId: z.number().int().positive(), reason: z.string().trim().min(10).max(500) });
 const monthSchema = z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])$/, 'Bulan harus berformat YYYY-MM.');
 const beverageSalesSchema = z.object({ qtySold: z.number().int().nonnegative().max(1_000_000), note: z.string().trim().max(255).optional() }).strict();
@@ -74,6 +73,12 @@ export function createApp() {
 
   app.use('/api', authenticate);
 
+  // Pengirim otomatis juga berjalan tiap 30 detik; di sini agar setiap permintaan melihat keadaan tepat pada jam berakhirnya shift.
+  app.use('/api', async (request, _response, next) => {
+    await closeEndedShifts(requestTime(request));
+    next();
+  });
+
   app.get('/api/auth/me', (request: AuthRequest, response) => response.json({ user: request.user }));
 
   app.post('/api/auth/change-password', async (request: AuthRequest, response) => {
@@ -91,7 +96,7 @@ export function createApp() {
   }));
 
   app.get('/api/master', requireRole('MANAGEMENT'), (_request, response) => response.json({
-    users: store.users.map(publicMasterUser), shifts: store.activeShifts, menus: store.menus, inventoryItems: store.inventoryItems,
+    users: store.users.filter((user) => user.id !== store.systemUserId).map(publicMasterUser), shifts: store.activeShifts, menus: store.menus, inventoryItems: store.inventoryItems,
   }));
 
   app.get('/api/inventory-operations', requireRole('MANAGEMENT'), (_request, response) => response.json({
@@ -188,16 +193,10 @@ export function createApp() {
     const now = requestTime(request);
     const shiftAccess = buildShiftAccess(store.activeShifts, now);
     const reports = store.reports.filter((report) => report.submittedBy === request.user!.id)
-      .sort(sortReports).slice(0, 8).map((report) => enrichReport(report, now));
+      .sort(sortReports).filter((report, index) => index < 8 || report.status === 'REOPENED').map((report) => enrichReport(report, now));
     const availableShifts = shiftAccess.availability.map(({ shift, access }) => {
       const report = store.reports.find((candidate) => candidate.operationalDate === access.operationalDate && candidate.shiftId === shift.id && candidate.status !== 'CANCELLED');
       return { ...shift, access, report: report ? enrichReport(report, now) : null };
-    });
-    // Shift terlewat: belum ada laporan (atau draft-nya dibatalkan), atau draft milik staff ini belum dikirim.
-    const missedReports = findLateShifts(store.activeShifts, now).flatMap(({ shift, access }) => {
-      const report = store.reports.find((candidate) => candidate.operationalDate === access.operationalDate && candidate.shiftId === shift.id && candidate.status !== 'CANCELLED');
-      if (report && (report.status !== 'DRAFT' || report.submittedBy !== request.user!.id)) return [];
-      return [{ shift, access, reportId: report?.id ?? null }];
     });
     const recordedShiftCount = store.reports.filter((report) =>
       report.operationalDate === shiftAccess.contextOperationalDate && report.status === 'RECORDED').length;
@@ -208,7 +207,6 @@ export function createApp() {
       recordedShiftCount,
       requiredShiftCount: requiredShiftCount(shiftAccess.contextOperationalDate),
       availableShifts,
-      missedReports,
       recentReports: reports,
     });
   });
@@ -290,22 +288,24 @@ export function createApp() {
     const now = requestTime(request);
     const access = accessForReport(store.shifts, report.shiftId, report.operationalDate, now);
     if (report.status === 'DRAFT' && !access.canSubmit) return response.status(422).json({ message: access.message });
-    const { lateReason } = submitSchema.parse(request.body ?? {});
-    const isLate = report.status === 'DRAFT' && access.isLate;
-    if (isLate && !lateReason) return response.status(422).json({ message: 'Laporan terlambat wajib memiliki alasan minimal 10 karakter.' });
     const requiredInventoryIds = store.inventoryItems.filter((item) => item.isActive).map((item) => item.id);
     const provided = new Set(report.inventory.map((line) => line.inventoryItemId));
     if (requiredInventoryIds.some((id) => !provided.has(id))) return response.status(422).json({ message: 'Seluruh barang inventory aktif wajib diisi.' });
     if (report.sales.length === 0 && !report.shiftNote?.trim()) return response.status(422).json({ message: 'Laporan tanpa penjualan wajib memiliki catatan shift.' });
-    const recorded = await store.submit(report, isLate ? lateReason : undefined);
+    const recorded = await store.submit(report);
     response.json({ report: enrichReport(recorded, now), message: 'Laporan berhasil direkam dan masuk ke rekap Management.' });
   });
 
   app.post('/api/shift-reports/:id/reopen', requireRole('MANAGEMENT'), async (request: AuthRequest, response) => {
     const report = findAuthorizedReport(Number(request.params.id), request);
-    const { reason } = reopenSchema.parse(request.body);
-    const reopened = await store.reopenReport(request.user!.id, report.id, reason);
-    response.json({ report: enrichReport(reopened, requestTime(request)), message: 'Laporan dibuka kembali untuk dikoreksi oleh submitted by semula.' });
+    const { reason, assigneeId } = reopenSchema.parse(request.body);
+    const changeOwner = assigneeId !== undefined && assigneeId !== report.submittedBy;
+    if (!changeOwner && report.submittedBy === store.systemUserId) return response.status(422).json({ message: 'Pilih staff yang akan mengisi laporan ini.' });
+    if (changeOwner) store.assertAssignable('REOPENED', report.submittedBy, assigneeId);
+    let reopened = await store.reopenReport(request.user!.id, report.id, reason);
+    if (changeOwner) reopened = await store.assignReport(request.user!.id, report.id, assigneeId, reason);
+    const enriched = enrichReport(reopened, requestTime(request));
+    return response.json({ report: enriched, message: `Laporan dibuka kembali untuk diperbaiki oleh ${enriched.submittedByName}.` });
   });
 
   app.post('/api/shift-reports/:id/assign', requireRole('MANAGEMENT'), async (request: AuthRequest, response) => {
@@ -346,7 +346,8 @@ function enrichReport(report: ShiftReport, now = new Date()) {
   const shift = store.shifts.find((candidate) => candidate.id === report.shiftId);
   const submitter = store.users.find((candidate) => candidate.id === report.submittedBy);
   const access = accessForReport(store.shifts, report.shiftId, report.operationalDate, now);
-  return { ...report, shift, access, submittedByName: submitter?.fullName, totals: sumSales(report.sales) };
+  const needsAssignee = report.submittedBy === store.systemUserId;
+  return { ...report, shift, access, needsAssignee, submittedByName: needsAssignee ? 'Belum ada staff' : submitter?.fullName, totals: sumSales(report.sales) };
 }
 
 const generateTemporaryPassword = () => `${randomBytes(12).toString('base64url')}!Aa9`;

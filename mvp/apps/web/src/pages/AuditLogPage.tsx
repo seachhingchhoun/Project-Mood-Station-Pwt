@@ -5,7 +5,7 @@ import { ErrorState, LoadingState, PageHeader } from '../components/Ui';
 import type { AuditLog } from '../types';
 
 const actionLabel: Record<string, string> = {
-  CREATE: 'Membuat', UPDATE: 'Memperbarui', UPDATE_DRAFT: 'Menyimpan draft', SUBMIT: 'Merekam laporan',
+  CREATE: 'Membuat', UPDATE: 'Memperbarui', UPDATE_DRAFT: 'Menyimpan draft', SUBMIT: 'Merekam laporan', AUTO_SUBMIT: 'Mengirim otomatis',
   REOPEN: 'Membuka kembali', CONFIRM: 'Mengonfirmasi', POST: 'Memposting', REVERSE: 'Membalikkan', IMPORT: 'Mengimpor', CHANGE_PASSWORD: 'Mengganti password',
   RESET_PASSWORD: 'Mereset password', ASSIGN: 'Mengalihkan', DELETE: 'Menghapus', CANCEL: 'Membatalkan', REACTIVATE: 'Mengaktifkan kembali',
 };

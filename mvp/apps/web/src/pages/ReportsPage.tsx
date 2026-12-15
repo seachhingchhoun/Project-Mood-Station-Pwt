@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../auth';
-import { ErrorState, LoadingState, PageHeader, StatusBadge, currency, formatShiftDate } from '../components/Ui';
+import { ErrorState, LoadingState, PageHeader, StatusBadge, currency, formatShiftDate, isAutoSubmitted } from '../components/Ui';
 import type { ReportStatus, ShiftReport } from '../types';
 
 export function ReportsPage() {
@@ -85,7 +85,7 @@ export function ReportsPage() {
       {filtered?.length ? <div className="report-list" role="list">
         <div className="report-list-head" aria-hidden="true"><span>Laporan</span><span>Shift</span><span>Diisi oleh</span><span>Status</span><span>Periksa</span><span>Total</span><span /></div>
         {filtered.map((report) => <button className="report-list-row" role="listitem" key={report.id} onClick={() => navigate(`/reports/${report.id}`)}>
-          <span className="report-identity"><strong>{report.reportNo}</strong><small>{formatShiftDate(report.operationalDate, report.shift)}</small></span>
+          <span className="report-identity"><strong>{report.reportNo}</strong><small>{formatShiftDate(report.operationalDate, report.shift)}{isAutoSubmitted(report) ? ' · Terkirim otomatis' : ''}</small></span>
           <span className="report-shift"><strong>{report.shift.name}</strong><small>{report.shift.startTime}–{report.shift.endTime}</small></span>
           <span className="report-submitter">{report.submittedByName}</span>
           <span className="report-status"><StatusBadge status={report.status} /></span>

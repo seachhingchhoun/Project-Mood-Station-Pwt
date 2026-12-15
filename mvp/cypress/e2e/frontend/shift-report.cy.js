@@ -68,41 +68,48 @@ describe('Laporan shift', () => {
     });
   });
 
-  it('FE-21 [Positif] Laporan terlewat muncul dan dapat dikirim dengan alasan', () => {
-    cy.useDemoTime(randomDemoLate());
-    cy.loginBySession('staff');
-    cy.get('.missed-reports').should('contain.text', 'Laporan terlewat').find('[aria-label^="Isi terlambat Full Time - Shift Pagi"]').first().click();
-    cy.location('pathname').should('match', /^\/reports\/\d+$/);
-    cy.get('.sales-row').first().find('[aria-label^="Tambah "]').click();
-    cy.get('#late-reason').type('Listrik padam sampai shift berakhir.');
-    cy.get('.submit-report').click();
-    cy.get('.alert-success').should('be.visible');
-    cy.get('.recorded-flags').should('contain.text', 'terlambat');
-  });
-
-  it('FE-51 [Positif] Lima menit setelah shift Pagi berakhir, laporannya pindah ke daftar terlewat', () => {
+  it('FE-21 [Positif] Laporan yang terkirim otomatis ditandai di halaman staff', () => {
     const demoNow = randomDemoNow();
-    cy.useDemoTime(demoNow);
-    cy.loginBySession('staff');
-    cy.get('.shift-task').should('contain.text', 'Shift Pagi').and('contain.text', 'Kirim sebelum 17.00 WIB');
-    cy.useDemoTime(atTime(demoNow, '17:05'));
-    cy.visit('/');
-    cy.get('.shift-task').should('contain.text', 'Shift Malam');
-    cy.get('.missed-reports').find('[aria-label^="Isi terlambat Full Time - Shift Pagi"]').should('exist');
+    cy.apiLogin('staff').then(({ token }) => cy.createDraft({ token, demoNow })).then((report) => {
+      cy.useDemoTime(atTime(demoNow, '17:05'));
+      cy.loginBySession('staff');
+      cy.get('.shift-task').should('contain.text', 'Shift Malam');
+      cy.get('.auto-submitted').should('contain.text', 'Terkirim otomatis').find(`a[href="/reports/${report.id}"]`).click();
+      cy.get('.recorded-flags').should('contain.text', 'Terkirim otomatis');
+      cy.get('.submit-report').should('not.exist');
+      cy.contains('Laporan sudah dikunci').should('be.visible');
+    });
   });
 
-  it('FE-22 [Negatif] Laporan terlambat tanpa alasan yang cukup tidak dikirim', () => {
-    const demoNow = randomDemoLate();
-    openDraft(atTime(demoNow, '16:45')).then((report) => {
-      cy.useDemoTime(demoNow);
-      cy.visit(`/reports/${report.id}`);
-      cy.intercept('POST', '**/submit', cy.spy().as('submitRequest'));
+  it('FE-51 [Positif] Halaman yang masih terbuka beralih ke hasil laporan saat shift berakhir', () => {
+    const demoNow = randomDemoNow();
+    openDraft(demoNow).then(() => {
+      cy.get('#submit-hint').should('exist');
       cy.get('.sales-row').first().find('[aria-label^="Tambah "]').click();
-      cy.get('#late-reason').type('lupa');
-      cy.get('#submit-hint').should('contain.text', 'Isi alasan keterlambatan');
-      cy.get('.submit-report').click();
-      cy.get('.alert-error').should('be.visible');
-      cy.get('@submitRequest').should('not.have.been.called');
+      cy.contains('.autosave-state', 'Tersimpan otomatis').should('exist');
+      cy.useDemoTime(atTime(demoNow, '17:00'));
+      cy.get('.sales-row').first().find('[aria-label^="Tambah "]').click();
+      cy.get('.alert-success').should('contain.text', 'Laporan terkirim otomatis');
+      cy.get('.submit-report').should('not.exist');
+      cy.get('.sales-row').first().find('input[type="number"]').should('have.value', '1').and('be.disabled');
+    });
+  });
+
+  it('FE-22 [Positif] Management memilih staff saat membuka laporan yang tidak diisi siapa pun', () => {
+    const demoNow = randomDemoLate();
+    cy.emptyReport({ demoNow }).then((report) => {
+      cy.useDemoTime(demoNow);
+      cy.loginBySession('management', `/reports/${report.id}`);
+      cy.get('.report-header').should('contain.text', 'Belum diisi staff');
+      cy.get('#reopen-reason').type('Staff lupa mengisi laporan shift ini.');
+      cy.contains('button', 'Buka untuk diperbaiki').click();
+      cy.get('.alert-error').should('contain.text', 'Pilih staff');
+      cy.get('#reopen-staff').select('Alya Pratama');
+      cy.contains('button', 'Buka untuk diperbaiki').click();
+      cy.get('.alert-success').should('contain.text', 'Alya Pratama');
+      cy.get('.report-header').should('contain.text', 'Diisi oleh Alya Pratama');
+      cy.loginBySession('staff');
+      cy.get('.staff-corrections').find(`a[href="/reports/${report.id}"]`).should('be.visible');
     });
   });
 
@@ -157,9 +164,10 @@ describe('Laporan shift', () => {
   });
 
   it('FE-28 [Positif] Shift malam ditampilkan pada tanggal mulainya', () => {
+    cy.apiLogin('staff').then(({ token }) => cy.createDraft({ token, demoNow: '2099-12-14T19:00:00+07:00', shiftId: 2 }));
     cy.useDemoTime('2099-12-15T19:00:00+07:00');
     cy.loginBySession('staff');
-    cy.get('.missed-reports').should('contain.text', 'Shift Malam').and('contain.text', '14 Des 2099');
+    cy.get('.auto-submitted').should('contain.text', 'Shift Malam').and('contain.text', '14 Des 2099');
   });
 
   it('FE-49 [Positif] Pukul 16.00–17.00 shift Pagi dan Malam sama-sama dapat dibuka', () => {

@@ -1,6 +1,6 @@
 export type Role = 'STAFF' | 'MANAGEMENT';
 export type ReportStatus = 'DRAFT' | 'SUBMITTED' | 'RECORDED' | 'REOPENED' | 'CANCELLED';
-export type ShiftAccessState = 'ACTIVE' | 'LATE' | 'UPCOMING' | 'EXPIRED';
+export type ShiftAccessState = 'ACTIVE' | 'UPCOMING' | 'EXPIRED';
 
 export interface User { id: number; fullName: string; email: string; role: Role; mustChangePassword: boolean }
 export interface Shift { id: number; code: string; name: string; startTime: string; endTime: string; crossesMidnight: boolean; isActive: boolean }
@@ -11,12 +11,12 @@ export interface InventoryLine { inventoryItemId: number; itemNameSnapshot: stri
 export interface ReportFlag { id: number; type: string; severity: 'INFO' | 'WARNING' | 'CRITICAL'; message: string; isResolved: boolean }
 export interface ShiftAccess {
   shiftId: number; operationalDate: string; state: ShiftAccessState;
-  canCreate: boolean; canEdit: boolean; canSubmit: boolean; isCurrentShift: boolean; isLate: boolean; serverNow: string;
-  startsAt: string; endsAt: string; submitOpensAt: string; lateUntil: string; message: string;
+  canCreate: boolean; canEdit: boolean; canSubmit: boolean; isCurrentShift: boolean; serverNow: string;
+  startsAt: string; endsAt: string; submitOpensAt: string; message: string;
 }
 export interface ShiftReport {
   id: number; reportNo: string; operationalDate: string; shiftId: number; submittedBy: number;
-  submittedByName: string; status: ReportStatus; shiftNote?: string; lateReason?: string; updatedAt: string; shift: Shift; access: ShiftAccess;
+  submittedByName: string; status: ReportStatus; needsAssignee: boolean; shiftNote?: string; lateReason?: string; updatedAt: string; shift: Shift; access: ShiftAccess;
   sales: SalesLine[]; inventory: InventoryLine[]; flags: ReportFlag[];
   totalSalesAmount: number; totalCommissionAmount: number; submittedAt?: string; recordedAt?: string;
   totals: { totalQty: number; totalSales: number; totalCommission: number };

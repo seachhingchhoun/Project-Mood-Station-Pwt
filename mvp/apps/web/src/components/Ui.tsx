@@ -1,10 +1,12 @@
 import { useEffect, type ReactNode } from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
-import type { ReportStatus, Shift } from '../types';
+import type { ReportStatus, Shift, ShiftReport } from '../types';
 
 export const currency = (value: number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(value);
 const jakarta = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', ...options });
 export const formatDate = (value: string) => jakarta({ day: '2-digit', month: 'short', year: 'numeric' }).format(new Date(`${value}T00:00:00+07:00`));
+/** Laporan yang dikirim sistem saat shift berakhir dan belum dikoreksi staff. */
+export const isAutoSubmitted = (report: ShiftReport) => report.status === 'RECORDED' && report.flags.some((flag) => flag.type === 'AUTO_SUBMITTED');
 export const formatTime = (value: string) => jakarta({ hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(value));
 export const formatDateTime = (value: string) => `${jakarta({ day: '2-digit', month: 'short' }).format(new Date(value))} ${formatTime(value)}`;
 

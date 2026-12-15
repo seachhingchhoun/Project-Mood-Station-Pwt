@@ -3,7 +3,7 @@ import { calculateInventoryLines, calculateSalesLines, calculateSystemInventoryL
 import { partnerClosingStock, partnerInventoryItems, partnerMenus } from './partnerData.js';
 import { assertQuantityMatchesUnit } from './quantity.js';
 import { addMonths } from './forecast.js';
-import type { AuditLog, BeverageMonthlySales, InventoryItem, InventoryLine, MenuItem, Purchase, Shift, ShiftReport, StockAdjustment, StockMovement, User } from './types.js';
+import type { AuditLog, BeverageMonthlySales, InventoryItem, InventoryLine, MenuItem, Purchase, ReportFlag, Shift, ShiftReport, StockAdjustment, StockMovement, User } from './types.js';
 
 export type UserInput = { id?: number; fullName: string; email: string; role: User['role']; isActive: boolean; password?: string };
 export type MenuInput = { id?: number; code: string; name: string; category: string; price: number; commissionPerUnit: number; isActive: boolean };
@@ -11,7 +11,12 @@ export type InventoryItemInput = { id?: number; code: string; name: string; cate
 export type ShiftInput = { id: number; name: string; startTime: string; endTime: string; crossesMidnight: boolean };
 export type PurchaseInput = { purchaseDate: string; supplierName?: string; note?: string; lines: Array<{ inventoryItemId: number; quantity: number; unitCost: number }> };
 export type BeverageSalesInput = { month: string; qtySold: number; note?: string };
+export type StockCorrection = Pick<StockMovement, 'inventoryItemId' | 'itemName' | 'unit' | 'movementType' | 'quantityDelta' | 'note'>;
 export type AdjustmentInput = { inventoryItemId: number; quantityDelta: number; reason: string };
+
+/** Akun tanpa login: pelaku kirim otomatis dan pemilik sementara laporan shift yang tidak diisi siapa pun. */
+export const SYSTEM_EMAIL = 'sistem@moodstation.local';
+export const SYSTEM_NAME = 'Sistem';
 
 const now = new Date();
 const isoNow = () => new Date().toISOString();
@@ -37,7 +42,15 @@ export class DemoStore {
       id: 2, fullName: 'Raka Wibowo', email: 'management@moodstation.local',
       passwordHash: bcrypt.hashSync('Manage123!', 10), role: 'MANAGEMENT', isActive: true, mustChangePassword: false,
     },
+    { id: 3, fullName: SYSTEM_NAME, email: SYSTEM_EMAIL, passwordHash: '!', role: 'STAFF', isActive: false, mustChangePassword: false },
   ];
+
+  /** Laporan kosong otomatis hanya dibuat untuk shift yang berakhir setelah waktu ini. */
+  autoSubmitSince = new Date();
+
+  get systemUserId() {
+    return this.users.find((user) => user.email === SYSTEM_EMAIL)?.id ?? 0;
+  }
 
   shifts: Shift[] = [
     { id: 1, code: 'FULL_PAGI', name: 'Full Time - Shift Pagi', startTime: '08:00', endTime: '17:00', crossesMidnight: false, isActive: true },
@@ -178,43 +191,58 @@ export class DemoStore {
     return report;
   }
 
-  async submit(report: ShiftReport, lateReason?: string) {
+  /** `automatic`: dikirim sistem saat shift berakhir, bukan oleh staff. */
+  async submit(report: ShiftReport, automatic = false) {
     report.inventory = this.withCurrentOpening(report);
-    return this.submitSync(report, lateReason);
+    return this.submitSync(report, automatic);
   }
 
-  protected submitSync(report: ShiftReport, lateReason?: string) {
+  protected submitSync(report: ShiftReport, automatic = false) {
     const fromStatus = report.status;
-    const corrections = fromStatus === 'DRAFT' && lateReason ? this.lateStockCorrections(report) : [];
-    if (lateReason) report.lateReason = lateReason;
+    const actorId = automatic ? this.systemUserId : report.submittedBy;
+    const corrections = automatic || fromStatus === 'REOPENED' ? this.stockCorrections(report, report.inventory, 'OUT') : [];
     report.status = 'SUBMITTED';
     report.submittedAt = isoNow();
-    // lateReason tetap tersimpan, sehingga penanda terlambat tidak hilang setelah laporan dikoreksi.
-    report.flags = createOperationalFlags(report.inventory, this.nextFlagId, report.lateReason);
+    // Penanda otomatis hilang setelah laporan dikoreksi staff; penanda terlambat dari laporan lama tetap ada.
+    report.flags = createOperationalFlags(report.inventory, this.nextFlagId, report.lateReason, automatic ? this.autoFlag(report) : undefined);
     report.status = 'RECORDED';
-    report.recordedAt = isoNow();
+    // Waktu rekam pertama dipertahankan: pembelian setelahnya tetap dihitung di atas stok akhir laporan ini.
+    report.recordedAt ??= isoNow();
     report.updatedAt = isoNow();
-    for (const correction of corrections) {
-      this.stockMovements.push({ id: nextId(this.stockMovements), ...correction, movementType: 'ADJUSTMENT_OUT', occurredAt: isoNow(), recordedBy: report.submittedBy });
-    }
-    this.recordAudit(report.submittedBy, 'SUBMIT', 'shift_report', report.id, { status: fromStatus }, { status: 'RECORDED', flagCount: report.flags.length, ...(lateReason ? { lateReason } : {}) });
+    this.pushCorrections(corrections, actorId);
+    this.recordAudit(actorId, automatic ? 'AUTO_SUBMIT' : 'SUBMIT', 'shift_report', report.id, { status: fromStatus }, { status: 'RECORDED', flagCount: report.flags.length });
     return report;
   }
 
+  protected autoFlag(report: ShiftReport): Pick<ReportFlag, 'severity' | 'message'> {
+    return report.submittedBy === this.systemUserId
+      ? { severity: 'CRITICAL', message: 'Tidak ada staff yang membuka laporan sampai shift berakhir, jadi laporan kosong terkirim otomatis. Buka kembali dan pilih staff untuk mengisinya.' }
+      : { severity: 'WARNING', message: 'Terkirim otomatis saat shift berakhir karena staff belum mengirimnya. Periksa kelengkapannya dan buka kembali jika ada yang kurang.' };
+  }
+
+  private pushCorrections(corrections: StockCorrection[], actorId: number) {
+    for (const correction of corrections) {
+      this.stockMovements.push({ id: nextId(this.stockMovements), ...correction, occurredAt: isoNow(), recordedBy: actorId });
+    }
+  }
+
   /**
-   * Bila shift yang lebih baru sudah tercatat, stok sistem mengikuti laporan shift baru itu.
-   * Barang keluar dari laporan terlambat harus dikurangkan lewat pergerakan stok agar tidak hilang.
+   * Bila shift yang lebih baru sudah tercatat, stok sistem mengikuti laporan shift baru itu, jadi perubahan pada
+   * laporan lama harus lewat pergerakan stok. Saat laporan dibuka kembali, barang keluarnya dikembalikan (IN);
+   * saat dikirim lagi, barang keluar yang sudah dikoreksi dikurangkan (OUT).
    */
-  protected lateStockCorrections(report: ShiftReport) {
-    const laterReports = this.reports.filter((candidate) => candidate.status === 'RECORDED' && this.reportOrder(candidate) > this.reportOrder(report));
-    return report.inventory
-      .filter((line) => line.outgoingQty > 0 && laterReports.some((later) => later.inventory.some((item) => item.inventoryItemId === line.inventoryItemId)))
+  protected stockCorrections(report: ShiftReport, inventory: InventoryLine[], direction: 'IN' | 'OUT'): StockCorrection[] {
+    const laterReports = this.reports.filter((candidate) => ['RECORDED', 'REOPENED'].includes(candidate.status) && this.reportOrder(candidate) > this.reportOrder(report));
+    return inventory
+      .map((line) => ({ ...line, used: roundQty(line.openingQty + line.incomingQty - line.actualEndingQty) }))
+      .filter((line) => line.used > 0 && laterReports.some((later) => later.inventory.some((item) => item.inventoryItemId === line.inventoryItemId)))
       .map((line) => ({
         inventoryItemId: line.inventoryItemId, itemName: line.itemNameSnapshot, unit: line.unitSnapshot,
-        quantityDelta: -Math.min(line.outgoingQty, Math.max(0, this.currentInventoryQuantity(line.inventoryItemId))),
-        note: `Stok keluar laporan terlambat ${report.reportNo}`,
+        movementType: direction === 'IN' ? 'ADJUSTMENT_IN' as const : 'ADJUSTMENT_OUT' as const,
+        quantityDelta: direction === 'IN' ? line.used : -Math.min(line.used, Math.max(0, this.currentInventoryQuantity(line.inventoryItemId))),
+        note: direction === 'IN' ? `Koreksi stok: ${report.reportNo} dibuka kembali` : `Stok keluar ${report.reportNo} setelah shift berikutnya tercatat`,
       }))
-      .filter((correction) => correction.quantityDelta < 0);
+      .filter((correction) => correction.quantityDelta !== 0);
   }
 
   async assignReport(actorId: number, reportId: number, assigneeId: number, reason: string) {
@@ -228,7 +256,7 @@ export class DemoStore {
     return report;
   }
 
-  protected assertAssignable(status: string, currentOwnerId: number, assigneeId: number) {
+  assertAssignable(status: string, currentOwnerId: number, assigneeId: number) {
     if (!['DRAFT', 'REOPENED'].includes(status)) throw conflict('Penanggung jawab hanya dapat dialihkan pada laporan yang belum dikirim atau sedang diperbaiki.');
     const assignee = this.users.find((user) => user.id === assigneeId);
     if (!assignee || !assignee.isActive || assignee.role !== 'STAFF') throw validation('Penanggung jawab baru harus akun Staff yang aktif.');
@@ -328,6 +356,7 @@ export class DemoStore {
     const report = this.reports.find((candidate) => candidate.id === reportId);
     if (!report) throw notFound('Laporan tidak ditemukan.');
     if (report.status !== 'RECORDED') throw conflict('Hanya laporan RECORDED yang dapat dibuka kembali.');
+    this.pushCorrections(this.stockCorrections(report, report.inventory, 'IN'), actorId);
     report.status = 'REOPENED';
     report.updatedAt = isoNow();
     this.recordAudit(actorId, 'REOPEN', 'shift_report', report.id, { status: 'RECORDED' }, { status: 'REOPENED', reason });
