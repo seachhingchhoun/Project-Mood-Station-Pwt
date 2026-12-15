@@ -17,7 +17,7 @@ await page.setRequestInterception(true);
 page.on('request', (request) => {
   const url = new URL(request.url());
   if (failRecaps && url.pathname === '/api/recaps') return request.respond({ status: 503, contentType: 'application/json', body: JSON.stringify({ message: 'Simulasi koneksi terputus.' }) });
-  if (url.pathname.startsWith('/api/')) return request.continue({ url: `${api}${url.pathname}${url.search}`, headers: { ...request.headers(), 'x-demo-now': '2026-11-07T22:45:00+07:00' } });
+  if (url.pathname.startsWith('/api/')) return request.continue({ url: `${api}${url.pathname}${url.search}`, headers: { ...request.headers(), 'x-demo-now': '2026-11-07T23:45:00+07:00' } });
   request.continue();
 });
 const auth = async (role) => {

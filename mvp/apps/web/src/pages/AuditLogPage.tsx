@@ -7,11 +7,12 @@ import type { AuditLog } from '../types';
 const actionLabel: Record<string, string> = {
   CREATE: 'Membuat', UPDATE: 'Memperbarui', UPDATE_DRAFT: 'Menyimpan draft', SUBMIT: 'Merekam laporan',
   REOPEN: 'Membuka kembali', CONFIRM: 'Mengonfirmasi', POST: 'Memposting', REVERSE: 'Membalikkan', IMPORT: 'Mengimpor', CHANGE_PASSWORD: 'Mengganti password',
+  RESET_PASSWORD: 'Mereset password', ASSIGN: 'Mengalihkan', DELETE: 'Menghapus', CANCEL: 'Membatalkan', REACTIVATE: 'Mengaktifkan kembali',
 };
 
 const entityLabel: Record<string, string> = {
   SHIFT_REPORT: 'laporan shift', PURCHASE: 'pembelian', STOCK_ADJUSTMENT: 'penyesuaian stok',
-  USER: 'akun', MENU_ITEM: 'menu', INVENTORY_ITEM: 'inventory', SHIFT: 'shift',
+  USER: 'akun', MENU_ITEM: 'menu', INVENTORY_ITEM: 'inventory', SHIFT: 'shift', BEVERAGE_SALES: 'data penjualan minuman',
 };
 
 const formatTimestamp = (value: string) => new Intl.DateTimeFormat('id-ID', {

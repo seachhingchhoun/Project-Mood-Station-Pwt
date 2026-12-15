@@ -9,11 +9,6 @@ ON DUPLICATE KEY UPDATE
   description = VALUES(description);
 
 INSERT INTO shifts (
-  code, name, start_time, end_time, crosses_midnight,
-  submit_deadline_minutes, display_order, is_active
-)
-VALUES
-  INSERT INTO shifts (
     code,
     name,
     start_time,
@@ -24,10 +19,10 @@ VALUES
     is_active
 )
 VALUES
-    ('FULL_PAGI', 'Full Time - Pagi', '08:00:00', '17:00:00', FALSE, 60, 1, TRUE),
-    ('FULL_MALAM', 'Full Time - Malam', '16:00:00', '00:00:00', TRUE, 60, 2, TRUE),
-    ('LIMITED_1', 'Limited Hours - Shift 1', '00:00:00', '04:00:00', FALSE, 60, 3, TRUE),
-    ('LIMITED_2', 'Limited Hours - Shift 2', '04:00:00', '08:00:00', FALSE, 60, 4, TRUE)
+    ('FULL_PAGI', 'Full Time - Shift Pagi', '08:00:00', '17:00:00', FALSE, 60, 1, TRUE),
+    ('FULL_MALAM', 'Full Time - Shift Malam', '16:00:00', '00:00:00', TRUE, 60, 2, TRUE),
+    ('LIMITED_1', 'Limited Hour - Shift 1', '00:00:00', '04:00:00', FALSE, 60, 3, TRUE),
+    ('LIMITED_2', 'Limited Hour - Shift 2', '04:00:00', '08:00:00', FALSE, 60, 4, TRUE)
 ON DUPLICATE KEY UPDATE
     name = VALUES(name),
     start_time = VALUES(start_time),

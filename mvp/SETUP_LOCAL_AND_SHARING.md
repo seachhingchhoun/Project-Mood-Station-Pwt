@@ -144,7 +144,7 @@ Migration mengisi master resmi 28 menu, 49 inventory, serta arsip dua laporan ke
 
 ### 4.4 Buat akun Management dan Staff
 
-Gunakan email berikut agar tombol cepat Staff dan Management pada login tetap bekerja.
+Contoh berikut membuat satu akun Management dan satu akun Staff. Ganti email sesuai kebutuhan.
 
 ```powershell
 $env:PROVISION_NAME='Management Mood Station'
@@ -191,7 +191,7 @@ Jalankan dari folder `mvp`:
 
 ```powershell
 npm.cmd run typecheck
-npm.cmd test
+npm.cmd run test:e2e
 npm.cmd run build
 ```
 

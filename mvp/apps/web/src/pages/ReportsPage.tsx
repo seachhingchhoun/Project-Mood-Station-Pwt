@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../auth';
-import { ErrorState, LoadingState, PageHeader, StatusBadge, currency, formatDate } from '../components/Ui';
+import { ErrorState, LoadingState, PageHeader, StatusBadge, currency, formatShiftDate } from '../components/Ui';
 import type { ReportStatus, ShiftReport } from '../types';
 
 export function ReportsPage() {
@@ -35,6 +35,7 @@ export function ReportsPage() {
 
   if (!reports) return error ? <ErrorState message={error} onRetry={() => window.location.reload()} /> : <LoadingState label="Memuat riwayat laporan…" />;
 
+  const shifts = [...new Map(reports.map((report) => [report.shiftId, report.shift])).values()].sort((a, b) => a.id - b.id);
   const flaggedCount = reports.filter((report) => report.flags.length > 0).length;
   const recordedCount = reports.filter((report) => report.status === 'RECORDED').length;
   const visibleTotal = filtered?.reduce((sum, report) => sum + report.totalSalesAmount, 0) || 0;
@@ -64,7 +65,7 @@ export function ReportsPage() {
           <span className="sr-only">Cari laporan</span>
           <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Cari nomor, staff, menu, atau barang" />
         </label>
-        <label><span>Shift</span><select value={shift} onChange={(event) => setShift(event.target.value)}><option value="">Semua shift</option><option value="1">Pagi</option><option value="2">Sore</option><option value="3">Malam</option></select></label>
+        <label><span>Shift</span><select value={shift} onChange={(event) => setShift(event.target.value)}><option value="">Semua shift</option>{shifts.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
         <label><span>Status</span><select value={status} onChange={(event) => setStatus(event.target.value as ReportStatus | '')}><option value="">Semua status</option><option>DRAFT</option><option>RECORDED</option><option>REOPENED</option><option>CANCELLED</option></select></label>
         <details className="report-more-filters">
           <summary><SlidersHorizontal size={16} />Filter lanjutan</summary>
@@ -84,7 +85,7 @@ export function ReportsPage() {
       {filtered?.length ? <div className="report-list" role="list">
         <div className="report-list-head" aria-hidden="true"><span>Laporan</span><span>Shift</span><span>Diisi oleh</span><span>Status</span><span>Periksa</span><span>Total</span><span /></div>
         {filtered.map((report) => <button className="report-list-row" role="listitem" key={report.id} onClick={() => navigate(`/reports/${report.id}`)}>
-          <span className="report-identity"><strong>{report.reportNo}</strong><small>{formatDate(report.operationalDate)}</small></span>
+          <span className="report-identity"><strong>{report.reportNo}</strong><small>{formatShiftDate(report.operationalDate, report.shift)}</small></span>
           <span className="report-shift"><strong>{report.shift.name}</strong><small>{report.shift.startTime}–{report.shift.endTime}</small></span>
           <span className="report-submitter">{report.submittedByName}</span>
           <span className="report-status"><StatusBadge status={report.status} /></span>

@@ -3,7 +3,10 @@ import type { Shift } from './types.js';
 const JAKARTA_OFFSET = '+07:00';
 const ONE_MINUTE = 60_000;
 
-export type ShiftAccessState = 'ACTIVE' | 'GRACE' | 'UPCOMING' | 'EXPIRED';
+/** Setelah masa tenggang habis, laporan masih bisa diisi terlambat selama sekian jam. */
+export const LATE_WINDOW_HOURS = 24;
+
+export type ShiftAccessState = 'ACTIVE' | 'GRACE' | 'LATE' | 'UPCOMING' | 'EXPIRED';
 
 export interface ShiftAccess {
   shiftId: number;
@@ -13,10 +16,13 @@ export interface ShiftAccess {
   canEdit: boolean;
   canSubmit: boolean;
   isCurrentShift: boolean;
+  isLate: boolean;
+  serverNow: string;
   startsAt: string;
   endsAt: string;
   submitOpensAt: string;
   closesAt: string;
+  lateUntil: string;
   message: string;
 }
 
@@ -27,6 +33,7 @@ interface ShiftInterval {
   end: Date;
   submitOpen: Date;
   close: Date;
+  lateUntil: Date;
 }
 
 export interface ShiftAccessResult {
@@ -66,6 +73,19 @@ export function buildShiftAccess(
   };
 }
 
+/**
+ * Shift yang masa tenggangnya sudah habis tetapi masih dalam batas pengisian terlambat.
+ * Mundur tiga hari karena shift dapat melewati tengah malam dan masa tenggang dapat mencapai 24 jam.
+ */
+export function findLateShifts(shifts: Shift[], now = new Date()) {
+  const today = jakartaDate(now);
+  return [-3, -2, -1, 0]
+    .flatMap((offset) => shifts.map((shift) => buildInterval(shift, addJakartaDays(today, offset), 30)))
+    .map((interval) => ({ shift: interval.shift, access: accessForInterval(interval, now) }))
+    .filter(({ access }) => access.state === 'LATE')
+    .sort((a, b) => b.access.endsAt.localeCompare(a.access.endsAt));
+}
+
 export function accessForReport(
   shifts: Shift[],
   shiftId: number,
@@ -92,22 +112,26 @@ function buildInterval(shift: Shift, operationalDate: string, submitLeadMinutes:
   const end = jakartaInstant(endDate, shift.endTime);
   const submitOpen = new Date(end.getTime() - submitLeadMinutes * ONE_MINUTE);
   const close = new Date(end.getTime() + shift.deadlineMinutes * ONE_MINUTE);
-  return { shift, operationalDate, start, end, submitOpen, close };
+  const lateUntil = new Date(close.getTime() + LATE_WINDOW_HOURS * 60 * ONE_MINUTE);
+  return { shift, operationalDate, start, end, submitOpen, close, lateUntil };
 }
 
 function accessForInterval(interval: ShiftInterval, now: Date): ShiftAccess {
   const active = now >= interval.start && now < interval.end;
   const grace = now >= interval.end && now <= interval.close;
   const upcoming = now < interval.start;
-  const state: ShiftAccessState = active ? 'ACTIVE' : grace ? 'GRACE' : upcoming ? 'UPCOMING' : 'EXPIRED';
-  const canSubmit = grace || (active && now >= interval.submitOpen);
-  const canWork = active || grace;
+  const late = now > interval.close && now <= interval.lateUntil;
+  const state: ShiftAccessState = active ? 'ACTIVE' : grace ? 'GRACE' : upcoming ? 'UPCOMING' : late ? 'LATE' : 'EXPIRED';
+  const canSubmit = grace || late || (active && now >= interval.submitOpen);
+  const canWork = active || grace || late;
 
   let message = 'Batas input shift ini sudah lewat. Hubungi Management jika perlu koreksi.';
   if (state === 'UPCOMING') message = `Belum dapat diinput. Shift dimulai ${formatJakartaTime(interval.start)} WIB.`;
   if (state === 'ACTIVE' && !canSubmit) message = `Shift sedang berjalan. Draft dapat diisi; submit dibuka ${formatJakartaTime(interval.submitOpen)} WIB.`;
   if (state === 'ACTIVE' && canSubmit) message = `Shift sedang berjalan dan sudah memasuki jendela submit.`;
   if (state === 'GRACE') message = `Masa tenggang setelah shift berakhir. Tutup input ${formatJakartaTime(interval.close)} WIB.`;
+
+  if (state === 'LATE') message = `Batas normal sudah lewat. Laporan masih bisa dikirim terlambat sampai ${formatJakartaDateTime(interval.lateUntil)} WIB dengan alasan keterlambatan.`;
 
   return {
     shiftId: interval.shift.id,
@@ -117,10 +141,13 @@ function accessForInterval(interval: ShiftInterval, now: Date): ShiftAccess {
     canEdit: canWork,
     canSubmit,
     isCurrentShift: active,
+    isLate: late,
+    serverNow: now.toISOString(),
     startsAt: interval.start.toISOString(),
     endsAt: interval.end.toISOString(),
     submitOpensAt: interval.submitOpen.toISOString(),
     closesAt: interval.close.toISOString(),
+    lateUntil: interval.lateUntil.toISOString(),
     message,
   };
 }
@@ -139,6 +166,11 @@ function addJakartaDays(date: string, amount: number) {
   const value = jakartaInstant(date, '12:00');
   value.setUTCDate(value.getUTCDate() + amount);
   return jakartaDate(value);
+}
+
+function formatJakartaDateTime(date: Date) {
+  const day = new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short' }).format(date);
+  return `${day} pukul ${formatJakartaTime(date)}`;
 }
 
 function formatJakartaTime(date: Date) {

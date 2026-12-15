@@ -2,13 +2,15 @@ import bcrypt from 'bcryptjs';
 import { calculateInventoryLines, calculateSalesLines, calculateSystemInventoryLines, createOperationalFlags, roundQty, sumSales } from './calculations.js';
 import { partnerClosingStock, partnerInventoryItems, partnerMenus } from './partnerData.js';
 import { assertQuantityMatchesUnit } from './quantity.js';
-import type { AuditLog, InventoryItem, MenuItem, Purchase, Shift, ShiftReport, StockAdjustment, StockMovement, User } from './types.js';
+import { addMonths } from './forecast.js';
+import type { AuditLog, BeverageMonthlySales, InventoryItem, InventoryLine, MenuItem, Purchase, Shift, ShiftReport, StockAdjustment, StockMovement, User } from './types.js';
 
 export type UserInput = { id?: number; fullName: string; email: string; role: User['role']; isActive: boolean; password?: string };
 export type MenuInput = { id?: number; code: string; name: string; category: string; price: number; commissionPerUnit: number; isActive: boolean };
 export type InventoryItemInput = { id?: number; code: string; name: string; category: string; unit: string; minimumStock: number; varianceTolerance: number; isActive: boolean };
 export type ShiftInput = { id: number; name: string; startTime: string; endTime: string; crossesMidnight: boolean; deadlineMinutes: number };
 export type PurchaseInput = { purchaseDate: string; supplierName?: string; note?: string; lines: Array<{ inventoryItemId: number; quantity: number; unitCost: number }> };
+export type BeverageSalesInput = { month: string; qtySold: number; note?: string };
 export type AdjustmentInput = { inventoryItemId: number; quantityDelta: number; reason: string };
 
 const now = new Date();
@@ -38,10 +40,16 @@ export class DemoStore {
   ];
 
   shifts: Shift[] = [
-    { id: 1, code: 'SHIFT_1', name: 'Pagi', startTime: '07:00', endTime: '15:00', crossesMidnight: false, deadlineMinutes: 60 },
-    { id: 2, code: 'SHIFT_2', name: 'Sore', startTime: '15:00', endTime: '23:00', crossesMidnight: false, deadlineMinutes: 60 },
-    { id: 3, code: 'SHIFT_3', name: 'Malam', startTime: '23:00', endTime: '07:00', crossesMidnight: true, deadlineMinutes: 60 },
+    { id: 1, code: 'FULL_PAGI', name: 'Full Time - Shift Pagi', startTime: '08:00', endTime: '17:00', crossesMidnight: false, deadlineMinutes: 60, isActive: true },
+    { id: 2, code: 'FULL_MALAM', name: 'Full Time - Shift Malam', startTime: '16:00', endTime: '00:00', crossesMidnight: true, deadlineMinutes: 60, isActive: true },
+    { id: 3, code: 'LIMITED_1', name: 'Limited Hour - Shift 1', startTime: '00:00', endTime: '04:00', crossesMidnight: false, deadlineMinutes: 60, isActive: true },
+    { id: 4, code: 'LIMITED_2', name: 'Limited Hour - Shift 2', startTime: '04:00', endTime: '08:00', crossesMidnight: false, deadlineMinutes: 60, isActive: true },
   ];
+
+  /** Jadwal yang berlaku sekarang; `shifts` juga memuat jadwal lama untuk laporan historis. */
+  get activeShifts() {
+    return this.shifts.filter((shift) => shift.isActive);
+  }
 
   menus: MenuItem[] = partnerMenus.map((item) => ({ ...item }));
 
@@ -52,11 +60,15 @@ export class DemoStore {
   stockAdjustments: StockAdjustment[] = [];
   stockMovements: StockMovement[] = [];
   auditLogs: AuditLog[] = [];
+  beverageSales: BeverageMonthlySales[] = [];
   private reportSequence = 1;
   private flagSequence = 1;
 
   constructor(seedDemo = true) {
-    if (seedDemo) this.seedHistory();
+    if (seedDemo) {
+      this.seedHistory();
+      this.seedBeverageSales();
+    }
   }
 
   nextFlagId = () => this.flagSequence++;
@@ -87,6 +99,7 @@ export class DemoStore {
       cancelled.submittedBy = userId;
       cancelled.status = 'DRAFT';
       cancelled.shiftNote = undefined;
+      cancelled.lateReason = undefined;
       cancelled.sales = [];
       cancelled.inventory = this.inventoryItems.filter((item) => item.isActive).map((item) => {
         const openingQty = this.currentInventoryQuantity(item.id);
@@ -137,9 +150,23 @@ export class DemoStore {
     return this.updateDraftSync(report, input);
   }
 
+  /**
+   * Shift dapat tumpang tindih (Pagi dan Malam pukul 16.00–17.00), jadi draft bisa dibuka sebelum shift
+   * sebelumnya mengirim laporan. Stok awal draft selalu mengikuti stok sistem terbaru sampai laporan dikirim.
+   */
+  protected withCurrentOpening(report: ShiftReport): InventoryLine[] {
+    if (report.status !== 'DRAFT') return report.inventory;
+    return report.inventory.map((line) => {
+      const openingQty = Math.max(0, this.currentInventoryQuantity(line.inventoryItemId));
+      const expectedEndingQty = roundQty(openingQty + line.incomingQty - line.outgoingQty);
+      const actualEndingQty = Math.max(0, expectedEndingQty);
+      return { ...line, openingQty, expectedEndingQty, actualEndingQty, varianceQty: roundQty(actualEndingQty - expectedEndingQty) };
+    });
+  }
+
   protected updateDraftSync(report: ShiftReport, input: { sales: unknown[]; inventory: unknown[]; shiftNote?: string }) {
     const sales = calculateSalesLines(input.sales as never[], this.menus);
-    const inventory = calculateSystemInventoryLines(input.inventory as never[], report.inventory, this.inventoryItems);
+    const inventory = calculateSystemInventoryLines(input.inventory as never[], this.withCurrentOpening(report), this.inventoryItems);
     const totals = sumSales(sales);
     report.sales = sales;
     report.inventory = inventory;
@@ -151,19 +178,91 @@ export class DemoStore {
     return report;
   }
 
-  async submit(report: ShiftReport) {
-    return this.submitSync(report);
+  async submit(report: ShiftReport, lateReason?: string) {
+    report.inventory = this.withCurrentOpening(report);
+    return this.submitSync(report, lateReason);
   }
 
-  protected submitSync(report: ShiftReport) {
+  protected submitSync(report: ShiftReport, lateReason?: string) {
+    const fromStatus = report.status;
+    const corrections = fromStatus === 'DRAFT' && lateReason ? this.lateStockCorrections(report) : [];
+    if (lateReason) report.lateReason = lateReason;
     report.status = 'SUBMITTED';
     report.submittedAt = isoNow();
-    report.flags = createOperationalFlags(report.inventory, this.nextFlagId);
+    // lateReason tetap tersimpan, sehingga penanda terlambat tidak hilang setelah laporan dikoreksi.
+    report.flags = createOperationalFlags(report.inventory, this.nextFlagId, report.lateReason);
     report.status = 'RECORDED';
     report.recordedAt = isoNow();
     report.updatedAt = isoNow();
-    this.recordAudit(report.submittedBy, 'SUBMIT', 'shift_report', report.id, { status: 'DRAFT' }, { status: 'RECORDED', flagCount: report.flags.length });
+    for (const correction of corrections) {
+      this.stockMovements.push({ id: nextId(this.stockMovements), ...correction, movementType: 'ADJUSTMENT_OUT', occurredAt: isoNow(), recordedBy: report.submittedBy });
+    }
+    this.recordAudit(report.submittedBy, 'SUBMIT', 'shift_report', report.id, { status: fromStatus }, { status: 'RECORDED', flagCount: report.flags.length, ...(lateReason ? { lateReason } : {}) });
     return report;
+  }
+
+  /**
+   * Bila shift yang lebih baru sudah tercatat, stok sistem mengikuti laporan shift baru itu.
+   * Barang keluar dari laporan terlambat harus dikurangkan lewat pergerakan stok agar tidak hilang.
+   */
+  protected lateStockCorrections(report: ShiftReport) {
+    const laterReports = this.reports.filter((candidate) => candidate.status === 'RECORDED' && this.reportOrder(candidate) > this.reportOrder(report));
+    return report.inventory
+      .filter((line) => line.outgoingQty > 0 && laterReports.some((later) => later.inventory.some((item) => item.inventoryItemId === line.inventoryItemId)))
+      .map((line) => ({
+        inventoryItemId: line.inventoryItemId, itemName: line.itemNameSnapshot, unit: line.unitSnapshot,
+        quantityDelta: -Math.min(line.outgoingQty, Math.max(0, this.currentInventoryQuantity(line.inventoryItemId))),
+        note: `Stok keluar laporan terlambat ${report.reportNo}`,
+      }))
+      .filter((correction) => correction.quantityDelta < 0);
+  }
+
+  async assignReport(actorId: number, reportId: number, assigneeId: number, reason: string) {
+    const report = this.reports.find((candidate) => candidate.id === reportId);
+    if (!report) throw notFound('Laporan tidak ditemukan.');
+    this.assertAssignable(report.status, report.submittedBy, assigneeId);
+    const previousId = report.submittedBy;
+    report.submittedBy = assigneeId;
+    report.updatedAt = isoNow();
+    this.recordAudit(actorId, 'ASSIGN', 'shift_report', report.id, this.ownerSnapshot(previousId), { ...this.ownerSnapshot(assigneeId), reason });
+    return report;
+  }
+
+  protected assertAssignable(status: string, currentOwnerId: number, assigneeId: number) {
+    if (!['DRAFT', 'REOPENED'].includes(status)) throw conflict('Penanggung jawab hanya dapat dialihkan pada laporan yang belum dikirim atau sedang diperbaiki.');
+    const assignee = this.users.find((user) => user.id === assigneeId);
+    if (!assignee || !assignee.isActive || assignee.role !== 'STAFF') throw validation('Penanggung jawab baru harus akun Staff yang aktif.');
+    if (assigneeId === currentOwnerId) throw validation('Staff ini sudah menjadi penanggung jawab laporan.');
+  }
+
+  protected ownerSnapshot(userId: number) {
+    return { submittedBy: userId, submittedByName: this.users.find((user) => user.id === userId)?.fullName };
+  }
+
+  async resetPassword(actorId: number, userId: number, temporaryPassword: string) {
+    const user = this.users.find((candidate) => candidate.id === userId);
+    if (!user) throw notFound('Akun tidak ditemukan.');
+    user.passwordHash = await bcrypt.hash(temporaryPassword, 10);
+    user.mustChangePassword = true;
+    this.recordAudit(actorId, 'RESET_PASSWORD', 'user', userId, undefined, { email: user.email, mustChangePassword: true });
+    return user;
+  }
+
+  async saveBeverageSales(actorId: number, input: BeverageSalesInput) {
+    const existing = this.beverageSales.find((entry) => entry.month === input.month);
+    const before = existing && { month: existing.month, qtySold: existing.qtySold, note: existing.note };
+    const entry: BeverageMonthlySales = { ...input, recordedBy: actorId, updatedAt: isoNow() };
+    if (existing) Object.assign(existing, { note: undefined }, entry);
+    else this.beverageSales.push(entry);
+    this.recordAudit(actorId, before ? 'UPDATE' : 'CREATE', 'beverage_sales', beverageSalesEntityId(input.month), before, input);
+    return { entry, created: !before };
+  }
+
+  async deleteBeverageSales(actorId: number, month: string) {
+    const existing = this.beverageSales.find((entry) => entry.month === month);
+    if (!existing) throw notFound('Data penjualan minuman bulan ini tidak ditemukan.');
+    this.beverageSales = this.beverageSales.filter((entry) => entry.month !== month);
+    this.recordAudit(actorId, 'DELETE', 'beverage_sales', beverageSalesEntityId(month), { month, qtySold: existing.qtySold, note: existing.note });
   }
 
   async saveUser(_actorId: number, input: UserInput) {
@@ -261,7 +360,7 @@ export class DemoStore {
     });
   }
 
-  private currentInventoryQuantity(inventoryItemId: number) {
+  protected currentInventoryQuantity(inventoryItemId: number) {
       const checkpoint = this.latestInventoryCheckpoint(inventoryItemId);
       const item = this.inventoryItems.find((candidate) => candidate.id === inventoryItemId);
       const base = checkpoint?.actualEndingQty ?? (item ? partnerClosingStock.get(item.code) : undefined) ?? 0;
@@ -275,7 +374,7 @@ export class DemoStore {
   private latestInventoryCheckpoint(inventoryItemId: number) {
     for (const report of [...this.reports]
       .filter((candidate) => candidate.status === 'RECORDED')
-      .sort((a, b) => `${b.operationalDate}-${b.shiftId}`.localeCompare(`${a.operationalDate}-${a.shiftId}`))) {
+      .sort((a, b) => this.reportOrder(b).localeCompare(this.reportOrder(a)))) {
       const line = report.inventory.find((candidate) => candidate.inventoryItemId === inventoryItemId);
       if (line) return { actualEndingQty: line.actualEndingQty, recordedAt: report.recordedAt || report.updatedAt };
     }
@@ -349,20 +448,39 @@ export class DemoStore {
     });
   }
 
+  /** Urutan kronologis memakai jam mulai, karena ID shift tidak selalu mengikuti urutan jam. */
+  reportOrder(report: ShiftReport) {
+    return `${report.operationalDate}-${this.shifts.find((shift) => shift.id === report.shiftId)?.startTime ?? ''}-${report.shiftId}`;
+  }
+
   latestActualStock(inventoryItemId: number) {
     const line = [...this.reports]
       .filter((report) => report.status === 'RECORDED')
-      .sort((a, b) => `${b.operationalDate}-${b.shiftId}`.localeCompare(`${a.operationalDate}-${a.shiftId}`))
+      .sort((a, b) => this.reportOrder(b).localeCompare(this.reportOrder(a)))
       .flatMap((report) => report.inventory)
       .find((candidate) => candidate.inventoryItemId === inventoryItemId);
     const item = this.inventoryItems.find((candidate) => candidate.id === inventoryItemId);
     return line?.actualEndingQty ?? (item ? partnerClosingStock.get(item.code) : undefined) ?? 0;
   }
 
+  /** 18 bulan data contoh (bukan data mitra): tren naik ringan dengan variasi musiman. */
+  private seedBeverageSales() {
+    const currentMonth = toJakartaDate().slice(0, 7);
+    const variation = [0, 45, -30, 80, 20, -55, 35, 110, -20, 60, -75, 15, 95, -10, 50, -40, 70, 25];
+    this.beverageSales = variation.map((offset, index) => ({
+      month: addMonths(currentMonth, index - variation.length),
+      qtySold: 1480 + index * 22 + offset * 2,
+      note: 'Data contoh untuk demo',
+      recordedBy: 2,
+      updatedAt: isoNow(),
+    }));
+  }
+
   private seedHistory() {
     for (let day = -6; day <= 0; day += 1) {
       const date = dateOffset(day);
-      const shiftsToSeed = day === 0 ? [1] : [1, 2, 3];
+      // Urutan jam dalam satu hari: 00.00, 04.00, 08.00, 16.00.
+      const shiftsToSeed = day === 0 ? [3, 4] : [3, 4, 1, 2];
       for (const shiftId of shiftsToSeed) {
         const report = this.createDraftSync(1, shiftId, date);
         const multiplier = 1 + ((day + 7) * 0.04) + (shiftId * 0.05);
@@ -374,14 +492,14 @@ export class DemoStore {
         report.inventory = this.inventoryItems.map((item) => {
           const opening = this.latestActualStock(item.id);
           const incoming = shiftId === 1
-            ? ({ 1: 30, 2: 30, 3: 8, 4: 2 }[item.id] ?? 0)
+            ? ({ 1: 42, 2: 42, 3: 8, 4: 2 }[item.id] ?? 0)
             : 0;
-          const outgoing = item.id <= 2 ? 8 + shiftId : item.id === 3 ? 2 : 1;
-          const actual = roundQty(Math.max(0, opening + incoming - outgoing - (item.id === 2 && day === 0 ? 3 : 0)));
+          const outgoing = item.id <= 2 ? 8 + shiftId : item.id === 3 ? 2 : shiftId <= 2 ? 1 : 0;
+          const actual = roundQty(Math.max(0, opening + incoming - outgoing - (item.id === 2 && day === 0 && shiftId === 4 ? 3 : 0)));
           return calculateInventoryLines([{
             inventoryItemId: item.id, openingQty: opening, incomingQty: incoming,
             outgoingQty: outgoing, actualEndingQty: actual,
-            note: item.id === 2 && day === 0 ? 'Selisih saat hitung fisik.' : undefined,
+            note: item.id === 2 && day === 0 && shiftId === 4 ? 'Selisih saat hitung fisik.' : undefined,
           }], this.inventoryItems)[0];
         });
         const totals = sumSales(report.sales);
@@ -390,10 +508,12 @@ export class DemoStore {
         this.submitSync(report);
       }
     }
-    this.createDraftSync(1, 2, toJakartaDate());
+    this.createDraftSync(1, 1, toJakartaDate());
   }
 }
 
+/** audit_logs.entity_id berupa angka, jadi bulan 2026-11 disimpan sebagai 202611. */
+export const beverageSalesEntityId = (month: string) => Number(month.replace('-', ''));
 const nextId = (items: Array<{ id: number }>) => Math.max(0, ...items.map((item) => item.id)) + 1;
 const conflict = (message: string) => Object.assign(new Error(message), { status: 409 });
 const notFound = (message: string) => Object.assign(new Error(message), { status: 404 });

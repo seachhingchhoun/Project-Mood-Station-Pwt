@@ -1,15 +1,19 @@
+// Smoke test untuk DB_MODE=mysql. Jalankan HANYA pada database uji: skrip ini menulis laporan, akun, dan data bulanan.
+// API harus dijalankan dengan NODE_ENV=test agar header x-demo-now diterima.
+import assert from 'node:assert/strict';
+
 const baseUrl = process.env.SMOKE_API_URL || 'http://127.0.0.1:4001/api';
 const managementEmail = process.env.SMOKE_MANAGEMENT_EMAIL;
 const managementPassword = process.env.SMOKE_MANAGEMENT_PASSWORD;
 const staffEmail = process.env.SMOKE_STAFF_EMAIL;
 const staffPassword = process.env.SMOKE_STAFF_PASSWORD;
-const demoNow = '2026-11-04T22:45:00+07:00';
 
 if (!managementEmail || !managementPassword || !staffEmail || !staffPassword) {
   throw new Error('Smoke credentials belum tersedia pada environment.');
 }
 
-const call = async (path, { token, method = 'GET', body, now } = {}) => {
+/** Mengembalikan body; gagal bila status tidak sesuai harapan. */
+const call = async (path, { token, method = 'GET', body, now, expect = [200, 201] } = {}) => {
   const response = await fetch(`${baseUrl}${path}`, {
     method,
     headers: {
@@ -20,71 +24,123 @@ const call = async (path, { token, method = 'GET', body, now } = {}) => {
     body: body ? JSON.stringify(body) : undefined,
   });
   const payload = await response.json();
-  if (!response.ok) throw new Error(`${method} ${path} -> ${response.status}: ${payload.message || JSON.stringify(payload)}`);
+  if (![expect].flat().includes(response.status)) throw new Error(`${method} ${path} -> ${response.status}: ${payload.message || JSON.stringify(payload)}`);
   return payload;
 };
+const login = (email, password) => call('/auth/login', { method: 'POST', body: { email, password } });
+/** Login sekaligus mengganti password sementara bila diwajibkan. */
+const signIn = async (email, password) => {
+  const session = await login(email, password);
+  if (!session.user.mustChangePassword) return session;
+  return call('/auth/change-password', { token: session.token, method: 'POST', body: { currentPassword: password, newPassword: `${password}Baru` } });
+};
+const at = (time, minutes = 0) => new Date(new Date(time).getTime() + minutes * 60_000).toISOString();
+const lines = (report, used = {}) => report.inventory.map(({ inventoryItemId }) => ({ inventoryItemId, outgoingQty: used[inventoryItemId] ?? 0 }));
 
 const health = await call('/health');
-if (health.mode !== 'mysql') throw new Error(`API tidak berjalan dalam mysql mode: ${health.mode}`);
+assert.equal(health.mode, 'mysql', `API tidak berjalan dalam mysql mode: ${health.mode}`);
 
-const management = await call('/auth/login', { method: 'POST', body: { email: managementEmail, password: managementPassword } });
-const staff = await call('/auth/login', { method: 'POST', body: { email: staffEmail, password: staffPassword } });
+const management = (await signIn(managementEmail, managementPassword)).token;
+const staffSession = await signIn(staffEmail, staffPassword);
+const staff = staffSession.token;
+const stamp = Date.now();
 
-const master = await call('/master', { token: management.token });
-if (master.shifts.length !== 3 || master.menus.length < 5 || master.inventoryItems.length < 4) {
-  throw new Error('Seed master data tidak lengkap.');
-}
+const master = await call('/master', { token: management });
+assert.ok(master.shifts.length === 4 && master.menus.length >= 28 && master.inventoryItems.length >= 49, 'Seed master data tidak lengkap.');
+await call('/master/menus', { token: management, method: 'POST', body: { code: `SMK-${stamp}`, name: 'Smoke Test Menu', category: 'Smoke', price: 10000, commissionPerUnit: 500, isActive: true } });
 
-await call('/master/menus', {
-  token: management.token,
-  method: 'POST',
-  body: { code: 'SMK-001', name: 'Smoke Test Menu', category: 'Smoke', price: 10000, commissionPerUnit: 500, isActive: true },
-});
+// Selalu setelah laporan terakhir agar skrip dapat diulang pada database uji yang sama.
+const existing = (await call('/shift-reports', { token: management })).reports.map((entry) => entry.operationalDate);
+const date = at(`${['2030-01-01', ...existing].sort().at(-1)}T12:00:00Z`, 3 * 1440).slice(0, 10);
+const shift = master.shifts.find((item) => item.id === Math.max(...master.shifts.map((entry) => entry.id)));
+const probe = (await call('/shift-reports', { token: staff, method: 'POST', now: `${date}T${shift.startTime}:00+07:00`, body: { shiftId: shift.id, operationalDate: date } })).report;
+const onTime = at(probe.access.submitOpensAt, 5);
+const late = at(probe.access.closesAt, 90);
+const menuId = master.menus.find((menu) => menu.isActive).id;
 
-const created = await call('/shift-reports', { token: staff.token, method: 'POST', body: { shiftId: 2 }, now: demoNow });
-const report = created.report;
-const inventory = report.inventory.map((line) => ({
-  inventoryItemId: line.inventoryItemId,
-  outgoingQty: 0,
-}));
+// 1. Pembelian harus ikut terhitung pada stok awal draft berikutnya.
+const item = probe.inventory[0];
+await call('/purchases', { token: management, method: 'POST', body: { purchaseDate: date, lines: [{ inventoryItemId: item.inventoryItemId, quantity: 17, unitCost: 100 }] } });
+await call(`/shift-reports/${probe.id}/cancel`, { token: management, method: 'POST', body: { reason: 'Smoke test membuka ulang draft.' } });
+const report = (await call('/shift-reports', { token: staff, method: 'POST', now: onTime, body: { shiftId: shift.id, operationalDate: date } })).report;
+assert.equal(report.inventory.find((line) => line.inventoryItemId === item.inventoryItemId).openingQty, item.openingQty + 17);
 
-await call(`/shift-reports/${report.id}`, {
-  token: staff.token,
-  method: 'PUT',
-  now: demoNow,
-  body: { sales: [{ menuItemId: master.menus[0].id, qtySold: 2 }], inventory, shiftNote: 'Smoke test MySQL.' },
-});
+// 2. Alihkan penanggung jawab ke staff lain.
+const created = await call('/master/users', { token: management, method: 'POST', body: { fullName: 'Smoke Staff', email: `smoke-${stamp}@test.local`, role: 'STAFF', isActive: true } });
+const other = await signIn(created.user.email, created.temporaryPassword);
+const path = `/shift-reports/${report.id}`;
+const assigned = await call(`${path}/assign`, { token: management, method: 'POST', now: onTime, body: { assigneeId: created.user.id, reason: 'Smoke test pengalihan laporan.' } });
+assert.equal(assigned.report.submittedBy, created.user.id);
+await call(path, { token: staff, expect: 403 });
 
-const submitted = await call(`/shift-reports/${report.id}/submit`, { token: staff.token, method: 'POST', now: demoNow });
-if (submitted.report.status !== 'RECORDED') throw new Error('Submit tidak menghasilkan status RECORDED.');
+// 3. Kirim terlambat dengan qty keluar melebihi stok.
+const opening = item.openingQty + 17;
+const body = { sales: [{ menuItemId: menuId, qtySold: 2 }], inventory: lines(report, { [item.inventoryItemId]: opening + 5 }), shiftNote: 'Smoke test MySQL.' };
+await call(path, { token: other.token, method: 'PUT', now: late, body });
+await call(`${path}/submit`, { token: other.token, method: 'POST', now: late, expect: 422 });
+const submitted = (await call(`${path}/submit`, { token: other.token, method: 'POST', now: late, body: { lateReason: 'Smoke test keterlambatan.' } })).report;
+assert.equal(submitted.status, 'RECORDED');
+assert.equal(submitted.lateReason, 'Smoke test keterlambatan.');
+const line = submitted.inventory.find((entry) => entry.inventoryItemId === item.inventoryItemId);
+assert.deepEqual([line.expectedEndingQty, line.actualEndingQty, line.varianceQty], [-5, 0, 5]);
+assert.deepEqual(submitted.flags.map((flag) => `${flag.type}:${flag.severity}`).sort(), ['LATE_SUBMISSION:WARNING', 'STOCK_CONTINUITY:CRITICAL']);
 
-const reopened = await call(`/shift-reports/${report.id}/reopen`, {
-  token: management.token,
-  method: 'POST',
-  body: { reason: 'Smoke test reopen dan resubmit pada persistence MySQL.' },
-});
-if (reopened.report.status !== 'REOPENED') throw new Error('Reopen tidak menghasilkan status REOPENED.');
+// 4. Reopen dan resubmit; penanda terlambat tetap ada.
+await call(`${path}/reopen`, { token: management, method: 'POST', body: { reason: 'Smoke test reopen dan resubmit.' } });
+await call(path, { token: other.token, method: 'PUT', body: { ...body, sales: [{ menuItemId: menuId, qtySold: 3 }], inventory: lines(report, { [item.inventoryItemId]: 1 }) } });
+const resubmitted = (await call(`${path}/submit`, { token: other.token, method: 'POST' })).report;
+assert.equal(resubmitted.totals.totalQty, 3);
+assert.deepEqual(resubmitted.flags.map((flag) => flag.type), ['LATE_SUBMISSION']);
 
-await call(`/shift-reports/${report.id}`, {
-  token: staff.token,
-  method: 'PUT',
-  body: { sales: [{ menuItemId: master.menus[0].id, qtySold: 3 }], inventory, shiftNote: 'Smoke test dikoreksi.' },
-});
-const resubmitted = await call(`/shift-reports/${report.id}/submit`, { token: staff.token, method: 'POST' });
-if (resubmitted.report.status !== 'RECORDED' || resubmitted.report.totals.totalQty !== 3) {
-  throw new Error('Resubmit tidak tersimpan dengan qty koreksi.');
-}
+// 5. Laporan terlambat milik shift yang lebih lama tetap mengurangi stok sistem.
+const stock = async () => (await call('/inventory-operations', { token: management })).positions.find((entry) => entry.inventoryItemId === item.inventoryItemId).quantity;
+const previousDate = at(`${date}T12:00:00Z`, -1440).slice(0, 10);
+const before = await stock();
+assert.ok(before >= 2, 'Stok uji tidak cukup.');
+// DATETIME MySQL berpresisi detik; beri jeda agar urutan waktu laporan dan pergerakan stok jelas.
+await new Promise((resolve) => setTimeout(resolve, 1100));
+const closing = (await call('/shift-reports', { token: staff, method: 'POST', now: `${previousDate}T${shift.startTime}:00+07:00`, body: { shiftId: shift.id, operationalDate: previousDate } })).report;
+const lateNow = at(closing.access.closesAt, 30);
+await call(`/shift-reports/${closing.id}`, { token: staff, method: 'PUT', now: lateNow, body: { sales: [], inventory: lines(closing, { [item.inventoryItemId]: 2 }), shiftNote: 'Smoke test stok terlambat.' } });
+await call(`/shift-reports/${closing.id}/submit`, { token: staff, method: 'POST', now: lateNow, body: { lateReason: 'Smoke test stok terlambat.' } });
+assert.equal(await stock(), before - 2);
 
-const dashboard = await call('/dashboard/management', { token: management.token });
-if (!dashboard.recentReports.some((item) => item.id === report.id)) throw new Error('Laporan tidak muncul pada dashboard Management.');
+// 5b. Pagi dan Malam tumpang tindih: draft Malam dibuka sebelum Pagi dikirim, stok awalnya tetap mengikuti Pagi.
+await new Promise((resolve) => setTimeout(resolve, 1100));
+const overlapDate = at(`${date}T12:00:00Z`, 1440).slice(0, 10);
+const open = async (code) => (await call('/shift-reports', { token: staff, method: 'POST', now: `${overlapDate}T16:45:00+07:00`, body: { shiftId: master.shifts.find((entry) => entry.code === code).id, operationalDate: overlapDate } })).report;
+const fill = (entry, qty, time) => call(`/shift-reports/${entry.id}`, { token: staff, method: 'PUT', now: `${overlapDate}T${time}:00+07:00`, body: { sales: [{ menuItemId: menuId, qtySold: 1 }], inventory: lines(entry, { [item.inventoryItemId]: qty }) } });
+const start = await stock();
+assert.ok(start >= 2, 'Stok uji tidak cukup untuk shift tumpang tindih.');
+const [morning, night] = [await open('FULL_PAGI'), await open('FULL_MALAM')];
+await fill(night, 1, '16:45');
+await fill(morning, 1, '16:45');
+await call(`/shift-reports/${morning.id}/submit`, { token: staff, method: 'POST', now: `${overlapDate}T16:50:00+07:00` });
+const nightReport = (await call(`/shift-reports/${night.id}/submit`, { token: staff, method: 'POST', now: `${overlapDate}T23:45:00+07:00` })).report;
+const nightLine = nightReport.inventory.find((entry) => entry.inventoryItemId === item.inventoryItemId);
+assert.deepEqual([nightLine.openingQty, nightLine.actualEndingQty], [start - 1, start - 2]);
+assert.equal(await stock(), start - 2);
 
-console.log(JSON.stringify({
-  health: health.status,
-  mode: health.mode,
-  seeded: { shifts: master.shifts.length, menus: master.menus.length, inventoryItems: master.inventoryItems.length },
-  reportId: report.id,
-  finalStatus: resubmitted.report.status,
-  finalQty: resubmitted.report.totals.totalQty,
-  masterWrite: 'ok',
-  reopenResubmit: 'ok',
-}, null, 2));
+// 6. Reset password.
+const reset = await call(`/master/users/${created.user.id}/reset-password`, { token: management, method: 'POST' });
+await call('/dashboard/staff', { token: other.token, expect: 428 });
+await call('/auth/login', { method: 'POST', body: { email: created.user.email, password: created.temporaryPassword }, expect: 401 });
+assert.equal((await login(created.user.email, reset.temporaryPassword)).user.mustChangePassword, true);
+
+// 7. Data bulanan dan prakiraan. Bulan lama dipakai agar tidak menimpa data asli, lalu dihapus kembali.
+const months = ['2001-01', '2001-02', '2001-03', '2001-04'];
+const initialEntries = (await call('/beverage-forecast', { token: management })).entries.length;
+for (const [index, month] of months.entries()) await call(`/beverage-sales/${month}`, { token: management, method: 'PUT', body: { qtySold: [100, 120, 110, 130][index], note: 'Smoke' } });
+const changed = await call('/beverage-sales/2001-04', { token: management, method: 'PUT', body: { qtySold: 130 } });
+assert.equal(changed.entry.note, undefined);
+const forecast = await call('/beverage-forecast?alpha=0.5', { token: management });
+assert.deepEqual(forecast.history.slice(0, 4).map((entry) => entry.fitted), [100, 100, 110, 110]);
+if (initialEntries === 0) assert.deepEqual([forecast.forecast, forecast.nextMonth, forecast.mae], [120, '2001-05', 13.33]);
+for (const month of months) await call(`/beverage-sales/${month}`, { token: management, method: 'DELETE' });
+await call('/beverage-sales/2001-01', { token: management, method: 'DELETE', expect: 404 });
+
+const audit = (await call('/audit-logs?limit=200', { token: management })).auditLogs;
+for (const action of ['ASSIGN', 'RESET_PASSWORD', 'DELETE', 'REOPEN', 'SUBMIT']) assert.ok(audit.some((entry) => entry.action === action), `Audit ${action} tidak ditemukan.`);
+assert.ok(!JSON.stringify(audit).includes(reset.temporaryPassword), 'Password sementara bocor ke audit log.');
+
+console.log(JSON.stringify({ status: 'ok', mode: health.mode, shifts: master.shifts.length, reportId: report.id, operationalDate: date }, null, 2));

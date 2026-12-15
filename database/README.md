@@ -18,6 +18,12 @@ Migration `003_users_force_password_change` menambahkan flag keamanan yang membl
 
 Migration `004_partner_paper_reports` menggantikan master demo dengan data aktif hasil transkripsi dua lembar mitra, mengarsipkan laporan inventory 17 September 2026 dan penjualan 20 September 2026, serta mencatat variance, status history, dan audit import. Master demo lama dinonaktifkan agar tidak muncul pada form operasional, tetapi tidak dihapus paksa.
 
+Migration `005_beverage_monthly_sales` membuat tabel `beverage_monthly_sales`, yaitu total penjualan minuman per bulan yang diisi Management untuk prakiraan.
+
+Migration `006_late_submission` menambahkan kolom `shift_reports.late_reason` untuk alasan laporan terlambat.
+
+Migration `007_shift_schedule` menonaktifkan jadwal lama tanpa menghapusnya, sehingga laporan lama tetap menampilkan shift dan jam aslinya. Empat shift baru (Full Time Pagi dan Malam, Limited Hour 1 dan 2) diisi oleh `seed.sql`.
+
 ## Akun awal
 
 Akun sengaja tidak dimasukkan ke seed. Isi `PROVISION_NAME`, `PROVISION_EMAIL`, dan `PROVISION_ROLE` pada environment lokal. `PROVISION_PASSWORD` opsional; jika kosong, script membuat password sementara kuat secara otomatis. Kemudian jalankan:
@@ -33,8 +39,8 @@ Password sementara ditampilkan satu kali di terminal, di-hash dengan bcrypt cost
 Database menjaga constraint struktural, tetapi backend tetap bertanggung jawab atas:
 
 - menentukan tanggal operasional dari shift;
-- membatasi pembuatan laporan hanya pada shift aktif atau baru selesai;
-- memastikan hanya `submitted_by` awal yang mengubah draft/reopened report;
+- membatasi pembuatan laporan pada shift aktif, masa tenggang, atau masa terlambat 24 jam;
+- memastikan hanya `submitted_by` yang mengubah draft/reopened report; Management dapat mengalihkannya ke staff lain;
 - memvalidasi kelengkapan sales dan inventory sebelum submit;
 - membuat dan menyelesaikan flag;
 - mencatat status history dan audit log;
@@ -43,7 +49,7 @@ Database menjaga constraint struktural, tetapi backend tetap bertanggung jawab a
 
 ## Nilai konfigurasi awal
 
-Jam shift, jendela submit 30 menit sebelum selesai, masa tenggang 60 menit, komisi Rp500, dan toleransi variance adalah nilai awal yang dapat diubah setelah konfirmasi mitra.
+Jam shift, jendela submit 30 menit sebelum selesai, masa tenggang 60 menit, pengiriman terlambat 24 jam, komisi Rp500, dan toleransi variance adalah nilai awal yang dapat diubah setelah konfirmasi mitra.
 
 ## Mode runtime
 

@@ -347,9 +347,6 @@ input:disabled, textarea:disabled { background: #edf0ee; color: #56615b; }
 .login-card-logo { width: 62px; height: 62px; object-fit: contain; }
 .login-card h1 { margin: 3px 0 0; font-size: 24px; letter-spacing: -.02em; }
 .login-card > p { margin-bottom: 24px; color: var(--muted); font-size: 13px; }
-.account-shortcuts { margin-bottom: 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.account-shortcuts button { min-height: 42px; padding: 0 12px; border: 1px solid var(--control); border-radius: 8px; background: var(--field); color: var(--ink); font-size: 12px; font-weight: 700; }
-.account-shortcuts button.active { border-color: var(--green); background: var(--active); color: var(--green-2); }
 .login-card > label { margin-bottom: 14px; display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
 .login-card input { height: 44px; padding: 0 12px; border: 1px solid var(--control); border-radius: 8px; }
 .login-card .button { height: 44px; margin-top: 6px; }

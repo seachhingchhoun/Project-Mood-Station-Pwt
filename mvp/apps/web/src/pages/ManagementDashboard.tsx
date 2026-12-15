@@ -2,14 +2,15 @@ import { ArrowRight, Download, Printer, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
-import { StatusBadge, currency, formatDate } from '../components/Ui';
-import type { DailyRecap, MonthlyRecap, ShiftReport } from '../types';
+import { ForecastPanel } from '../components/ForecastPanel';
+import { StatusBadge, currency, formatDate, formatShiftDate, shiftLabel } from '../components/Ui';
+import type { DailyRecap, MonthlyRecap, Shift, ShiftReport } from '../types';
 
 interface ManagementData {
   today: DailyRecap;
   todayShifts: { id: number; name: string; report: ShiftReport | null }[];
   flaggedReportCount: number;
-  attentionReports: { id: number; operationalDate: string; shiftName: string; flagCount: number }[];
+  attentionReports: { id: number; operationalDate: string; shiftName: string; shift: Shift; flagCount: number }[];
 }
 interface RecapData { selectedMonth: string; daily: DailyRecap[]; monthly: MonthlyRecap[]; selected: MonthlyRecap }
 
@@ -21,7 +22,7 @@ export function ManagementDashboard() {
   const load = useCallback(() => api<ManagementData>('/dashboard/management').then((value) => { setData(value); setError(''); }).catch((reason) => setError(reason.message)), []);
   useEffect(() => { document.title = 'Ringkasan cafe | Mood Station'; void load(); }, [load]);
   return <div className="page-wrap simple-dashboard manager-home">
-    <header className="simple-page-heading"><div><h1>Ringkasan cafe</h1><p>{period === 'day' ? 'Penjualan dan laporan shift hari ini.' : 'Rekap penjualan dalam satu bulan.'}</p></div><button type="button" className="icon-button" aria-label="Muat ulang ringkasan" onClick={() => { if (period === 'month') setRefreshVersion((value) => value + 1); else void load(); }}><RefreshCw size={18} /></button></header>
+    <header className="simple-page-heading"><div><h1>Ringkasan cafe</h1><p>{period === 'day' ? 'Penjualan dan laporan shift hari ini.' : 'Rekap penjualan dalam satu bulan.'}</p></div><button type="button" className="icon-button" aria-label="Muat ulang ringkasan" onClick={() => { setRefreshVersion((value) => value + 1); if (period === 'day') void load(); }}><RefreshCw size={18} /></button></header>
     <div className="period-switch" role="group" aria-label="Periode ringkasan"><button type="button" data-period="day" aria-pressed={period === 'day'} onClick={() => setPeriod('day')}>Hari ini</button><button type="button" data-period="month" aria-pressed={period === 'month'} onClick={() => setPeriod('month')}>Bulanan</button></div>
     {period === 'month' ? <MonthlySummary refreshVersion={refreshVersion} /> : !data ? error ? <div className="dashboard-load-error" role="alert"><p>Ringkasan belum berhasil dimuat. {error}</p><button type="button" className="button button-secondary" onClick={() => void load()}>Coba lagi</button></div> : <div className="dashboard-loading" role="status">Memuat ringkasan hari ini…</div> : <>
       {error && <div className="alert alert-error" role="alert">Pembaruan gagal. Data sebelumnya masih ditampilkan. Tekan Muat ulang untuk mencoba lagi.</div>}
@@ -31,10 +32,11 @@ export function ManagementDashboard() {
         <p className="summary-footnote">{data.today.isComplete ? 'Semua laporan shift sudah masuk.' : 'Total bertambah setelah staff mengirim laporan.'}</p>
       </section>
       <section className="daily-shifts panel"><div className="simple-section-heading"><h2>Laporan shift</h2><Link to="/reports">Lihat riwayat <ArrowRight size={16} /></Link></div>
-        <div className="simple-shift-list">{data.todayShifts.map(({ id, name, report }) => <div className="simple-shift-row" key={id}><div><strong>Shift {name}</strong><small>{report?.submittedByName || 'Belum ada laporan'}</small></div>{report ? <><StatusBadge status={report.status} /><Link to={`/reports/${report.id}`} aria-label={`Buka laporan shift ${name}`}>Buka <ArrowRight size={16} /></Link></> : <span className="pending-shift">Belum masuk</span>}</div>)}</div>
+        <div className="simple-shift-list">{data.todayShifts.map(({ id, name, report }) => <div className="simple-shift-row" key={id}><div><strong>{shiftLabel(name)}</strong><small>{report?.submittedByName || 'Belum ada laporan'}</small></div>{report ? <><StatusBadge status={report.status} /><Link to={`/reports/${report.id}`} aria-label={`Buka laporan ${shiftLabel(name)}`}>Buka <ArrowRight size={16} /></Link></> : <span className="pending-shift">Belum masuk</span>}</div>)}</div>
       </section>
-      {data.flaggedReportCount > 0 && <details className="simple-disclosure attention-disclosure"><summary>{data.flaggedReportCount} laporan memiliki catatan <span>Lihat rincian</span></summary><p>Catatan otomatis, termasuk perbedaan stok. Laporan tetap tercatat.</p><div className="attention-report-list">{data.attentionReports.map((report) => <Link key={report.id} to={`/reports/${report.id}`}><span><strong>Shift {report.shiftName} · {formatDate(report.operationalDate)}</strong><small>{report.flagCount} catatan</small></span><ArrowRight size={18} /></Link>)}</div>{data.flaggedReportCount > data.attentionReports.length && <Link className="dashboard-history-link" to="/reports">Lihat seluruh laporan <ArrowRight size={16} /></Link>}</details>}
+      {data.flaggedReportCount > 0 && <details className="simple-disclosure attention-disclosure"><summary>{data.flaggedReportCount} laporan memiliki catatan <span>Lihat rincian</span></summary><p>Catatan otomatis, termasuk perbedaan stok. Laporan tetap tercatat.</p><div className="attention-report-list">{data.attentionReports.map((report) => <Link key={report.id} to={`/reports/${report.id}`}><span><strong>{shiftLabel(report.shiftName)} · {formatShiftDate(report.operationalDate, report.shift)}</strong><small>{report.flagCount} catatan</small></span><ArrowRight size={18} /></Link>)}</div>{data.flaggedReportCount > data.attentionReports.length && <Link className="dashboard-history-link" to="/reports">Lihat seluruh laporan <ArrowRight size={16} /></Link>}</details>}
     </>}
+    <ForecastPanel refreshVersion={refreshVersion} />
   </div>;
 }
 

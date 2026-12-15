@@ -54,7 +54,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="workspace-context">
           <span>Workspace</span>
           <strong>Operasional 24 jam</strong>
-          <small>3 shift · 1 laporan per shift</small>
+          <small>1 laporan per shift</small>
         </div>
         <span className="nav-group-label">Menu utama</span>
         <nav className="side-nav" onClick={closeNavigation}>

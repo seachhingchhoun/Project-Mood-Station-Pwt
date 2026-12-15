@@ -7,7 +7,7 @@ Vertical slice aplikasi laporan penjualan dan inventory akhir shift Mood Station
 - login untuk role `STAFF` dan `MANAGEMENT` tanpa self-registration;
 - dashboard Staff berfokus pada satu tugas shift, dengan jadwal lain dan riwayat sebagai rincian;
 - deteksi shift otomatis berdasarkan waktu server Asia/Jakarta;
-- draft hanya dapat diisi saat shift aktif atau masa tenggang 60 menit;
+- draft dapat diisi saat shift aktif atau masa tenggang 60 menit, lalu masih bisa dikirim terlambat selama 24 jam dengan alasan wajib;
 - submit dibuka 30 menit sebelum shift selesai;
 - staff pertama yang membuka laporan menjadi satu-satunya `submitted_by`;
 - qty penjualan wajib bilangan bulat pada UI, API, domain, dan database;
@@ -27,6 +27,10 @@ Vertical slice aplikasi laporan penjualan dan inventory akhir shift Mood Station
 - master resmi hasil transkripsi laporan mitra: 28 menu aktif dan 49 inventory aktif;
 - dua laporan kertas mitra diarsipkan sebagai laporan historis dengan snapshot, variance flag, dan audit import;
 - reopen laporan recorded dengan alasan wajib dan pengembalian koreksi kepada submitted by semula;
+- pengalihan penanggung jawab laporan `DRAFT` atau `REOPENED` oleh Management dengan alasan wajib;
+- reset password akun lain oleh Management dengan password sementara yang ditampilkan satu kali;
+- stok keluar melebihi stok sistem dicatat apa adanya, stok akhir menjadi 0, dan laporan ditandai `CRITICAL`;
+- prakiraan penjualan minuman bulanan (Single Exponential Smoothing) pada dashboard Management;
 - riwayat laporan berdasarkan hak akses; dan
 - tampilan responsif desktop serta mobile.
 
@@ -57,10 +61,15 @@ Akun di atas hanya untuk validasi lokal dan tidak boleh digunakan pada produksi.
 
 - Staff tidak memilih tanggal atau shift secara manual.
 - Sistem menggunakan waktu server `Asia/Jakarta` sebagai sumber kebenaran.
-- Shift Pagi 07.00–15.00, Sore 15.00–23.00, dan Malam 23.00–07.00.
+- Full Time: Shift Pagi 08.00–17.00 dan Shift Malam 16.00–00.00.
+- Limited Hour: Shift 1 00.00–04.00 dan Shift 2 04.00–08.00.
+- Shift Pagi dan Malam tumpang tindih pukul 16.00–17.00. Keduanya dapat diisi pada jam itu, dan stok awal draft mengikuti stok sistem terbaru sampai laporan dikirim.
 - Shift malam menggunakan tanggal saat shift dimulai sebagai tanggal operasional.
 - Draft dapat diisi selama shift aktif dan 60 menit setelah shift berakhir.
 - Submit tersedia sejak 30 menit sebelum shift berakhir hingga masa tenggang selesai.
+- Setelah masa tenggang, laporan masih dapat diisi dan dikirim selama 24 jam lewat daftar "Laporan terlewat". Alasan minimal 10 karakter wajib diisi dan laporan ditandai `LATE_SUBMISSION`.
+- Setelah 24 jam tersebut laporan terkunci.
+- Catatan shift wajib diisi apabila tidak ada penjualan.
 - Satu kombinasi tanggal operasional dan shift hanya memiliki satu laporan.
 - Management dapat membuka kembali laporan sebagai mekanisme pengecualian pada tahap berikutnya.
 
@@ -91,6 +100,8 @@ npm.cmd run db:provision -w @moodstation/api
 
 4. Ubah `DB_MODE=mysql`, lalu jalankan aplikasi.
 
+Jalankan `db:setup` lagi setiap kali ada migration baru. Versi ini menambahkan `005_beverage_monthly_sales`, `006_late_submission`, dan `007_shift_schedule`; API MySQL tidak dapat berjalan sebelum migration terpasang. Buat backup terlebih dahulu dengan `npm.cmd run db:backup`.
+
 Migration runner mencatat versi pada `schema_migrations`. Seed role, shift, menu, inventory, dan system setting dapat dijalankan ulang secara aman. Jangan commit file `.env`.
 
 Sebelum perubahan data material, backup lokal dapat dibuat dengan `npm.cmd run db:backup`. Rekonsiliasi import laporan mitra dapat diulang dengan `npm.cmd run db:verify-partner-import`.
@@ -99,9 +110,49 @@ Sebelum perubahan data material, backup lokal dapat dibuat dengan `npm.cmd run d
 
 ```powershell
 npm.cmd run typecheck
-npm.cmd test
 npm.cmd run build
 ```
+
+## Pengujian Cypress di Windows
+
+Gunakan `npm.cmd`, bukan `npm`, agar PowerShell tidak memblokir `npm.ps1`.
+
+Pertama kali:
+
+```powershell
+npm.cmd install --legacy-peer-deps
+npx.cmd cypress install
+```
+
+Cara termudah, yaitu menyalakan aplikasi dalam mode demo, menjalankan semua test, lalu mematikannya:
+
+```powershell
+npm.cmd run test:e2e
+```
+
+Port 4000 dan 5173 harus kosong. Hentikan dahulu aplikasi yang masih berjalan.
+
+Untuk menjalankan test satu per satu, buka dua terminal:
+
+```powershell
+# Terminal 1: aplikasi dengan data demo, tanpa mengubah file .env
+npm.cmd run dev:memory
+
+# Terminal 2: pilih salah satu
+npm.cmd run cy:open     # membuka aplikasi Cypress
+npm.cmd run cy:run      # semua test
+npm.cmd run cy:run:fe   # front-end (FE-xx)
+npm.cmd run cy:run:be   # back-end (BE-xx)
+```
+
+Hasil:
+
+- laporan HTML: `cypress/reports/laporan-cypress.html`, berisi jumlah test, lulus/gagal, durasi, dan screenshot;
+- screenshot setiap test: `cypress/screenshots/`, dengan nama `<ID> <judul> (passed|failed).png`.
+
+Setiap `cy:run` menimpa laporan sebelumnya. Salin file HTML bila ingin menyimpannya.
+
+Test menulis akun, laporan, dan data bulanan. Karena itu test berhenti apabila API berjalan dengan `DB_MODE=mysql`, sehingga database asli tidak tersentuh. Waktu diatur lewat header `x-demo-now` dengan tanggal acak, jadi hasilnya tidak bergantung pada jam komputer.
 
 QA visual dapat diulang saat preview aktif:
 

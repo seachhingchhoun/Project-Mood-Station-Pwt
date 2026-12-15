@@ -25,8 +25,14 @@ const migrations = [
   { version: '002_sales_qty_integer', filePath: path.join(workspaceRoot, 'database', 'migrations', '002_sales_qty_integer.sql') },
   { version: '003_users_force_password_change', filePath: path.join(workspaceRoot, 'database', 'migrations', '003_users_force_password_change.sql') },
   { version: '004_partner_paper_reports', filePath: path.join(workspaceRoot, 'database', 'migrations', '004_partner_paper_reports.sql') },
+  { version: '005_beverage_monthly_sales', filePath: path.join(workspaceRoot, 'database', 'migrations', '005_beverage_monthly_sales.sql') },
+  { version: '006_late_submission', filePath: path.join(workspaceRoot, 'database', 'migrations', '006_late_submission.sql') },
+  { version: '007_shift_schedule', filePath: path.join(workspaceRoot, 'database', 'migrations', '007_shift_schedule.sql') },
 ];
-const connection = await mysql.createConnection(parsed.toString());
+const connection = await mysql.createConnection(parsed.toString()).catch((error: NodeJS.ErrnoException) => {
+  if (error.code !== 'ECONNREFUSED') throw error;
+  throw new Error(`MySQL belum berjalan di ${parsed.hostname}:${parsed.port || 3306}. Nyalakan MySQL (misalnya lewat XAMPP Control Panel), lalu ulangi perintah ini.`);
+});
 
 try {
   await connection.query(`CREATE DATABASE IF NOT EXISTS \`${databaseName}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);

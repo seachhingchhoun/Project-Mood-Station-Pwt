@@ -8,3 +8,7 @@ backups/
 .taste-skill/
 qa-screenshots/
 *.tsbuildinfo
+cypress/screenshots/
+cypress/reports/
+cypress/videos/
+cypress/downloads/

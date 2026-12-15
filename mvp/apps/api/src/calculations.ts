@@ -35,17 +35,19 @@ export function calculateSystemInventoryLines(
     if (!item || !current) throw new Error('Barang inventory tidak aktif atau tidak ditemukan.');
     assertQuantityMatchesUnit(input.outgoingQty, item.unit, `Qty keluar ${item.name}`);
     if (input.outgoingQty < 0) throw Object.assign(new Error(`Qty keluar ${item.name} tidak boleh negatif.`), { status: 422 });
-    const endingQty = roundQty(current.openingQty + current.incomingQty - input.outgoingQty);
-    if (endingQty < 0) throw Object.assign(new Error(`Qty keluar ${item.name} melebihi stok yang tersedia.`), { status: 422 });
+    // Qty keluar dicatat apa adanya. Bila melebihi stok sistem, stok fisik tidak mungkin minus:
+    // stok akhir aktual menjadi 0 dan kelebihannya tampil sebagai selisih.
+    const expectedEndingQty = roundQty(current.openingQty + current.incomingQty - input.outgoingQty);
+    const actualEndingQty = Math.max(0, expectedEndingQty);
     return {
       ...current,
       itemCodeSnapshot: item.code,
       itemNameSnapshot: item.name,
       unitSnapshot: item.unit,
       outgoingQty: input.outgoingQty,
-      expectedEndingQty: endingQty,
-      actualEndingQty: endingQty,
-      varianceQty: 0,
+      expectedEndingQty,
+      actualEndingQty,
+      varianceQty: roundQty(actualEndingQty - expectedEndingQty),
       minimumStockSnapshot: item.minimumStock,
       varianceToleranceSnapshot: item.varianceTolerance,
       note: undefined,
@@ -111,10 +113,27 @@ export function calculateInventoryLines(
   });
 }
 
-export function createOperationalFlags(lines: InventoryLine[], nextFlagId: () => number): ReportFlag[] {
+export function createOperationalFlags(lines: InventoryLine[], nextFlagId: () => number, lateReason?: string): ReportFlag[] {
   const flags: ReportFlag[] = [];
+  if (lateReason) {
+    flags.push({
+      id: nextFlagId(),
+      type: 'LATE_SUBMISSION',
+      severity: 'WARNING',
+      message: `Laporan dikirim terlambat. Alasan: ${lateReason}`,
+      isResolved: false,
+    });
+  }
   for (const line of lines) {
-    if (Math.abs(line.varianceQty) > line.varianceToleranceSnapshot) {
+    if (line.expectedEndingQty < 0) {
+      flags.push({
+        id: nextFlagId(),
+        type: 'STOCK_CONTINUITY',
+        severity: 'CRITICAL',
+        message: `${line.itemNameSnapshot} keluar ${formatQty(line.outgoingQty)} ${line.unitSnapshot}, melebihi stok sistem ${formatQty(roundQty(line.openingQty + line.incomingQty))} ${line.unitSnapshot}. Periksa pembelian atau stok awal yang belum tercatat.`,
+        isResolved: false,
+      });
+    } else if (Math.abs(line.varianceQty) > line.varianceToleranceSnapshot) {
       flags.push({
         id: nextFlagId(),
         type: 'INVENTORY_VARIANCE',
