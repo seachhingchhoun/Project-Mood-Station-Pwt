@@ -1,7 +1,7 @@
-import { History, Search, UserRound } from 'lucide-react';
+import { History, Search } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
-import { ErrorState, LoadingState, PageHeader } from '../components/Ui';
+import { ErrorState, LoadingState } from '../components/Ui';
 import type { AuditLog } from '../types';
 
 const actionLabel: Record<string, string> = {
@@ -42,30 +42,36 @@ export function AuditLogPage() {
 
   const actorCount = new Set(items.map((item) => item.actorUserId || `system-${item.actorName || 'system'}`)).size;
 
-  return <div className="page-wrap audit-workspace">
-    <PageHeader eyebrow="Keterlacakan" title="Audit log" description="Cari siapa yang mengubah data, tindakan yang dilakukan, dan kapan perubahan terjadi." />
+  return <div className="st-main st-main--shift audit-workspace">
+    <div className="st-title st-title--shift">
+      <div className="st-eyebrow">Keterlacakan</div>
+      <h1>Audit log</h1>
+      <p>Cari siapa yang mengubah data, tindakan yang dilakukan, dan kapan perubahan terjadi.</p>
+    </div>
 
-    <section className="audit-summary" aria-label="Ringkasan audit">
-      <div><span>Aktivitas tersimpan</span><strong>{items.length}</strong><small>200 terbaru maksimum</small></div>
-      <div><span>Pelaku tercatat</span><strong>{actorCount}</strong><small>akun dan sistem</small></div>
-      <div><span>Hasil pencarian</span><strong>{filtered?.length || 0}</strong><small>aktivitas tampil</small></div>
+    <section className="st-audit-stats" aria-label="Ringkasan audit">
+      <div className="st-glass st-audit-stat is-first"><span>Aktivitas tersimpan</span><b>{items.length}</b><small>200 terbaru maks</small></div>
+      <div className="st-glass st-audit-stat"><span>Pelaku tercatat</span><b className="t-dark">{actorCount}</b><small>akun dan sistem</small></div>
+      <div className="st-glass st-audit-stat"><span>Hasil pencarian</span><b className="t-teal">{filtered?.length || 0}</b><small>aktivitas tampil</small></div>
     </section>
 
-    <section className="panel audit-ledger">
-      <div className="audit-toolbar">
-        <label className="audit-search"><Search size={18} /><span className="sr-only">Cari aktivitas</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Cari pelaku, objek, atau ID" /></label>
-        <label><span>Tindakan</span><select value={action} onChange={(event) => setAction(event.target.value)}><option value="">Semua tindakan</option>{actions.map((value) => <option key={value} value={value}>{actionLabel[value] || value}</option>)}</select></label>
+    <section className="st-glass st-shift-panel" aria-label="Daftar aktivitas audit">
+      <div className="st-audit-filters">
+        <label className="st-shift-search"><Search size={18} aria-hidden /><span className="sr-only">Cari aktivitas</span><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Cari pelaku atau tindakan" /></label>
+        <select className="st-shift-select st-audit-select" aria-label="Filter tindakan" value={action} onChange={(event) => setAction(event.target.value)}><option value="">Semua tindakan</option>{actions.map((value) => <option key={value} value={value}>{actionLabel[value] || value}</option>)}</select>
       </div>
-
-      <div className="audit-result-line"><strong>{filtered?.length || 0}</strong> dari {items.length} aktivitas</div>
-      {filtered?.length ? <div className="audit-rows">
-        {filtered.map((item) => <article key={item.id}>
-          <span className="audit-mark"><History size={16} /></span>
-          <div className="audit-event"><strong>{actionLabel[item.action] || item.action} {entityLabel[item.entityType.toUpperCase()] || item.entityType.replaceAll('_', ' ').toLowerCase()}</strong><small>Objek ID {item.entityId ?? '—'}</small></div>
-          <div className="audit-actor"><UserRound size={14} /><span>{item.actorName || 'Sistem'}</span></div>
-          <time dateTime={item.createdAt}>{formatTimestamp(item.createdAt)}</time>
+      <p className="st-audit-count">{filtered?.length || 0} dari {items.length} aktivitas</p>
+      <div className="st-audit-list">
+        {filtered?.map((item) => <article key={item.id} className="st-audit-card">
+          <div className="st-audit-icon-wrap"><span className="st-audit-icon"><History size={16} aria-hidden /></span></div>
+          <div className="st-audit-text">
+            <strong>{actionLabel[item.action] || item.action} {entityLabel[item.entityType.toUpperCase()] || item.entityType.replaceAll('_', ' ').toLowerCase()}</strong>
+            <span>oleh {item.actorName || 'Sistem'}</span>
+            <time dateTime={item.createdAt}>{formatTimestamp(item.createdAt)}</time>
+          </div>
         </article>)}
-      </div> : <div className="empty-state">Tidak ada aktivitas yang cocok dengan pencarian.</div>}
+        {!filtered?.length && <p className="st-shift-empty">Tidak ada aktivitas yang cocok dengan pencarian.</p>}
+      </div>
     </section>
   </div>;
 }

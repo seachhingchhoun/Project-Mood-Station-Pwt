@@ -1,0 +1,263 @@
+/* Glass restyle of the real (API-backed) app. Scoped under .glass-app (AppShell). */
+.st-page.glass-app {
+  /* Force light values so dark theme never makes text invisible on glass. */
+  --ink: #0f1f1d; --green: #136b61; --green-2: #0d4a43; --surface: rgba(255,255,255,.72); --surface-strong: rgba(255,255,255,.85);
+  --raised: rgba(226,247,245,.6); --active: #e2f7f5; --line: rgba(148,163,184,.28); --rule: rgba(148,163,184,.22); --control: rgba(148,163,184,.55);
+  --muted: #475e5b; --faint: #5b706d; --orange: #c2410c; --orange-soft: #ffedd5; --sage: #ccfbf1; --danger: #be123c; --field: rgba(255,255,255,.95);
+  --focus: rgba(19,107,97,.4); --button-primary-bg: #136b61; --button-primary-ink: #fff; --positive-bg: #ccfbf1; --positive-ink: #0d4a43;
+  --negative-bg: #ffe4e6; --negative-ink: #be123c; --warning-bg: #ffedd5; --warning-ink: #9a3412; --input-edge: rgba(148,163,184,.7);
+  color: var(--ink);
+}
+.glass-container { max-width: 1120px; margin: 0 auto; min-height: 100dvh; }
+.glass-app .main-content { margin: 0; min-height: 0; background: transparent; overflow: visible; padding: 4px 0 40px; }
+.glass-app .main-content:focus { outline: none; }
+.glass-app .skip-link { background: var(--st-teal-btn); color: #fff; }
+.glass-app .st-header { padding-inline: 16px; }
+
+/* Layout */
+.glass-app .page-wrap, .glass-app .report-page { width: auto; margin: 0; padding: 12px 16px 0; }
+.glass-app .page-header, .glass-app .simple-page-heading { margin-bottom: 20px; padding: 0 4px; }
+.glass-app .page-header h1, .glass-app .simple-dashboard h1 { font-size: 24px; line-height: 30px; font-weight: 800; letter-spacing: -.6px; }
+.glass-app .page-header p, .glass-app .simple-page-heading p { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--st-muted); }
+.glass-app .context-label { color: var(--st-teal-700); font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .6px; }
+
+/* Surfaces */
+.glass-app .panel, .glass-app .metrics-grid, .glass-app .shift-card, .glass-app .progress-card, .glass-app .stock-checklist,
+.glass-app .report-summary, .glass-app .staff-corrections, .glass-app .dashboard-load-error, .glass-app .dashboard-loading {
+  background: var(--st-glass); border: 1px solid var(--st-glass-border); border-radius: 24px; box-shadow: var(--st-shadow-card);
+  backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); color: var(--ink);
+}
+.glass-app .shift-task { background: var(--st-glass); }
+.glass-app .metric-card + .metric-card { border-left-color: var(--st-hair); }
+.glass-app .metric-card strong { font-weight: 800; }
+
+/* Buttons */
+.glass-app .button { border-radius: 9999px; font-weight: 700; }
+.glass-app .button-primary { background: linear-gradient(180deg, var(--st-teal-btn), var(--st-teal-900)); color: #fff; box-shadow: var(--st-shadow-btn); }
+.glass-app .button-secondary { background: rgba(255,255,255,.9); border: 1px solid var(--st-slate-border); color: var(--st-ink); box-shadow: var(--st-shadow-inner); }
+.glass-app .button-warning { background: #ffedd5; border-color: #fdba74; color: #9a3412; }
+.glass-app .button-danger { background: #ffe4e6; border-color: #fda4af; color: var(--st-rose-700); }
+.glass-app .icon-button { border-radius: 9999px; }
+.glass-app .text-button, .glass-app .button-link { color: var(--st-teal-700); font-weight: 700; }
+
+/* Fields */
+.glass-app input, .glass-app select, .glass-app textarea { background: rgba(255,255,255,.95); color: var(--st-ink); border: 1px solid var(--st-slate-border); border-radius: 16px; }
+.glass-app input:disabled, .glass-app textarea:disabled { background: rgba(241,246,245,.9); color: var(--st-muted); }
+.glass-app input[type="checkbox"], .glass-app input[type="radio"] { accent-color: var(--st-teal-700); }
+
+/* Tabs / switches */
+.glass-app .period-switch { padding: 4px; gap: 4px; border: 1px solid var(--st-glass-border); border-radius: 9999px; background: var(--st-glass); box-shadow: var(--st-shadow-inner); }
+.glass-app .period-switch button { border: 0; border-radius: 9999px; min-height: 40px; padding: 0 18px; }
+.glass-app .period-switch button[aria-pressed="true"] { background: linear-gradient(180deg, var(--st-teal-btn), var(--st-teal-900)); color: #fff; box-shadow: var(--st-shadow-btn); }
+
+/* Badges */
+.glass-app .status { font-weight: 700; }
+.glass-app .status-draft, .glass-app .status-missing { background: #f1f5f9; color: #475569; }
+.glass-app .status-recorded { background: #ccfbf1; color: #0d4a43; }
+.glass-app .status-submitted { background: #e2f7f5; color: #0f766e; }
+.glass-app .status-reopened { background: #ffedd5; color: #c2410c; }
+.glass-app .status-cancelled { background: #ffe4e6; color: #be123c; }
+.glass-app .alert { border-radius: 16px; }
+.glass-app .alert-error { background: #ffe4e6; color: #9f1239; }
+.glass-app .alert-success { background: #ccfbf1; color: #0d4a43; }
+
+/* Lists & tables */
+.glass-app .simple-totals .lead-total strong { color: var(--st-teal-700); }
+.glass-app .simple-shift-row, .glass-app .attention-report-list > a, .glass-app td, .glass-app .stock-row { border-top-color: var(--st-hair); }
+.glass-app th { color: var(--st-muted); font-weight: 700; }
+.glass-app .stock-row-actions button, .glass-app .stock-outgoing-input button, .glass-app .stock-outgoing-input input { border-radius: 14px; }
+.glass-app .stock-editor { background: rgba(226,247,245,.6); border-radius: 20px; }
+.glass-app .empty-state { color: var(--st-muted); }
+.glass-app .mobile-report-bar { background: var(--st-glass); backdrop-filter: blur(22px); border-top-color: var(--st-glass-border); }
+.glass-app :focus-visible { outline: 3px solid rgba(19,107,97,.4); outline-offset: 2px; }
+
+/* Drawer footer (profile + logout) */
+.glass-profile { margin-top: auto; align-self: stretch; display: grid; gap: 12px; padding-top: 16px; border-top: 1px solid var(--st-hair); }
+.glass-profile-text strong, .glass-profile-text span { display: block; }
+.glass-profile-text strong { font-size: 14px; font-weight: 800; color: var(--st-ink); overflow-wrap: anywhere; }
+.glass-profile-text span { margin-top: 2px; font-size: 12px; font-weight: 600; color: var(--st-muted); }
+.glass-logout { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; border-radius: 9999px; border: 1px solid var(--st-slate-border) !important; background: rgba(255,255,255,.9) !important; color: var(--st-rose-700) !important; font-size: 14px; font-weight: 700; box-shadow: var(--st-shadow-inner); }
+.st-drawer { overflow-y: auto; }
+
+@media (min-width: 900px) {
+  .glass-app .page-wrap, .glass-app .report-page { padding-inline: 24px; }
+}
+
+/* Ringkasan 4 angka: tiap angka jadi kartu kaca sendiri (bukan satu kotak bersekat). */
+.glass-app .report-ledger-summary, .glass-app .audit-summary, .glass-app .metrics-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; overflow: visible;
+  background: none; border: 0; border-radius: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+.glass-app .report-ledger-summary > div, .glass-app .audit-summary > div, .glass-app .metric-card {
+  position: relative; padding: 16px 17px; border: 1px solid var(--st-glass-border) !important; border-radius: 24px;
+  background: var(--st-glass); box-shadow: var(--st-shadow-card); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
+}
+.glass-app .report-ledger-summary > div + div, .glass-app .audit-summary > div + div, .glass-app .metric-card + .metric-card { border-left: 1px solid var(--st-glass-border) !important; }
+.glass-app .report-ledger-summary .summary-total { background: var(--st-glass); }
+.glass-app .report-ledger-summary .summary-attention strong { color: var(--st-rose-700); }
+.glass-app .report-ledger-summary strong, .glass-app .audit-summary strong { font-size: 22px; font-weight: 800; }
+.glass-app .report-ledger-summary .summary-total strong { font-size: 16px; }
+@media (min-width: 900px) {
+  .glass-app .report-ledger-summary, .glass-app .audit-summary, .glass-app .metrics-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+/* Laporan shift (halaman asli) memakai kelas st-shift-* yang sama dengan mockup. */
+.glass-app .st-main { padding-inline: 16px; }
+.glass-app .st-shift-search svg { position: absolute; left: 14px; top: 10px; color: var(--st-muted); pointer-events: none; }
+.glass-app .st-shift-search input { border: 1px solid #6b7280; border-radius: 9999px; }
+.glass-app .st-shift-select { border: 1px solid rgba(148,163,184,.28); border-radius: 9999px; background: rgba(241,245,249,.9); }
+.glass-app .st-shift-dates { gap: 10px; }
+.glass-app .st-shift-dates label { flex: 1 0 0; min-width: 0; display: grid; gap: 4px; font-size: 11px; font-weight: 700; color: var(--st-muted); }
+.glass-app .st-shift-dates input { height: 34px; padding: 0 12px; border-radius: 9999px; font-size: 12px; }
+.glass-app .st-shift-reset { align-self: flex-start; font-size: 12px; font-weight: 700; color: var(--st-teal-700); text-decoration: underline; }
+.glass-app .st-shift-card.is-link { cursor: pointer; }
+.glass-app .st-shift-card.is-link:focus-visible { outline: 3px solid rgba(19,107,97,.4); outline-offset: 2px; }
+.glass-app .st-shift-card .status { align-self: flex-start; font-size: 11px; padding: 2px 10px; }
+.glass-app .st-shift-empty { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.glass-app .st-shift-chip { border: 1px solid #cbd5e1; }
+.glass-app .st-shift-card .status-draft, .glass-app .st-shift-card .status-reopened { background: #ffedd5; color: #c2410c; }
+
+/* Detail laporan (halaman asli, baca-saja) */
+.glass-app .st-main--detail .st-note p { height: auto; }
+.glass-app .st-main--detail .st-note ul { margin: 0; padding-left: 20px; font-size: 12px; line-height: 20px; color: var(--st-rose-700); }
+.glass-app .st-info-top > .status { font-size: 12px; padding: 4px 12px; }
+.glass-app .st-main--detail .reopen-box, .glass-app .st-main--detail .cancel-draft-box {
+  display: grid; gap: 10px; padding: 16px; margin: 0; border: 1px solid var(--st-glass-border); border-radius: 24px;
+  background: var(--st-glass); box-shadow: var(--st-shadow-card); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
+}
+.glass-app .st-main--detail .reopen-box > strong, .glass-app .st-main--detail .cancel-draft-box > strong { font-size: 14px; font-weight: 800; color: var(--st-ink); }
+.glass-app .st-main--detail .reopen-box p, .glass-app .st-main--detail .cancel-draft-box p { margin: 0; font-size: 12px; line-height: 18px; color: var(--st-muted); }
+.glass-app .st-main--detail label { display: grid; gap: 6px; font-size: 12px; font-weight: 700; color: var(--st-muted); }
+.glass-app .st-main--detail textarea { min-height: 72px; padding: 10px 14px; border-radius: 16px; }
+
+/* Pembelian tanpa harga satuan: hanya Barang + Qty. */
+
+/* Stok saat ini: panel kaca + kartu putih 2 kolom. */
+.glass-app .stock-strip { padding: 16px; display: flex; flex-direction: column; gap: 12px; margin-bottom: 16px; }
+.glass-app .stock-strip-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; }
+.glass-app .stock-strip-head .context-label { font-size: 11px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--st-muted); }
+.glass-app .stock-strip-head h2 { margin: 0; font-size: 16px; line-height: 24px; font-weight: 800; color: var(--st-ink); }
+.glass-app .stock-strip-head > span:last-child { padding: 4px 10px; border-radius: 9999px; background: #ccfbf1; font-size: 11px; line-height: 17px; font-weight: 700; color: var(--st-teal-700); white-space: nowrap; }
+.glass-app .stock-strip-head > span.stock-attention { background: #ffedd5; color: var(--st-orange-700); }
+.glass-app .stock-cards { display: grid; grid-auto-flow: row; grid-auto-columns: auto; grid-template-rows: none; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; overflow: visible; background: none; border-radius: 0; }
+.glass-app .stock-cards article { min-width: 0; padding: 12px; border: 1px solid var(--st-slate-border); border-radius: 16px; background: rgba(255,255,255,.9); box-shadow: var(--st-shadow-inner); }
+.glass-app .stock-cards article:nth-child(odd) { border-bottom: 1px solid var(--st-slate-border); }
+.glass-app .stock-cards article > span { font-size: 12px; line-height: 16px; font-weight: 700; color: var(--st-ink); overflow-wrap: anywhere; }
+.glass-app .stock-cards article > strong { margin: 2px 0 1px; font-size: 14px; line-height: 20px; font-weight: 800; color: var(--st-ink); }
+.glass-app .stock-cards article > strong small { font-size: 14px; font-weight: 800; color: var(--st-ink); }
+.glass-app .stock-cards article > em { font-size: 11px; line-height: 17px; font-weight: 600; color: var(--st-teal-700); }
+.glass-app .stock-cards article.stock-low { background: #fff7ed; border-color: #fdba74; }
+.glass-app .stock-cards article.stock-low > em { color: var(--st-orange-700); }
+@media (min-width: 760px) { .glass-app .stock-cards { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); } }
+
+/* Baris pembelian & penjualan: tanpa kode, kartu putih bergaya kaca. */
+.glass-app .purchase-lines { display: flex; flex-direction: column; gap: 10px; overflow: visible; }
+.glass-app .purchase-line-head { display: none; }
+.glass-app .purchase-line { min-width: 0; margin: 0; padding: 12px; display: grid; grid-template-columns: minmax(0, 1fr) 110px; gap: 10px; align-items: center; border: 1px solid var(--st-slate-border); border-radius: 16px; background: rgba(255,255,255,.72); box-shadow: var(--st-shadow-inner); }
+.glass-app .purchase-line > div { grid-column: auto; padding: 0; border: 0; }
+.glass-app .purchase-line > div > strong { font-size: 12px; line-height: 16px; font-weight: 700; color: var(--st-ink); }
+.glass-app .purchase-line small { margin-top: 2px; font-size: 11px; color: var(--st-muted); }
+.glass-app .purchase-input > span { display: none; }
+.glass-app .purchase-input input { height: 30px; padding: 0 13px; border: 1px solid #6b7280; border-radius: 12px; background: #fff; font-size: 12px; text-align: right; }
+.glass-app .sales-row { grid-template-columns: minmax(0, 1fr) 116px 126px; }
+@media (max-width: 900px) { .glass-app .sales-row { grid-template-columns: minmax(0, 1fr) 126px; } .glass-app .sales-row .qty-stepper { grid-column: 2; grid-row: 1 / 3; } .glass-app .sales-row .line-total { grid-column: 1; grid-row: 2; text-align: left; } }
+.glass-app .purchase-line.purchase-line-head { display: none; }
+
+/* Audit log (halaman asli) */
+.glass-app .st-audit-text { height: auto; padding-bottom: 2px; }
+.glass-app .st-audit-card .st-audit-text strong { overflow-wrap: anywhere; }
+
+/* Master data (halaman asli) */
+.glass-app .master-page .st-tabs { margin: 0; }
+.glass-app .master-layout { gap: 16px; }
+.glass-app .master-list-panel, .glass-app .master-form-panel { padding: 16px; border: 1px solid var(--st-glass-border); background: var(--st-glass); }
+.glass-app .master-list-panel .section-heading { margin-bottom: 12px; }
+.glass-app .master-list-panel .section-heading h2 { font-size: 16px; font-weight: 800; color: var(--st-ink); }
+.glass-app .master-list-panel .context-label { font-size: 11px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--st-muted); }
+.glass-app .st-master-add { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 14px; border-radius: 9999px; background: linear-gradient(180deg, var(--st-teal-btn), var(--st-teal-900)); box-shadow: var(--st-shadow-btn); font-size: 12px; font-weight: 700; color: #fff; }
+.glass-app .master-list-controls { gap: 8px; margin-bottom: 12px; }
+.glass-app .master-search input { height: 34px; border: 1px solid #6b7280; border-radius: 9999px; padding-left: 38px; }
+.glass-app .master-search > svg { top: 8px; }
+.glass-app .master-status-filter select { height: 34px; border-radius: 9999px; border: 1px solid var(--st-slate-border); background: rgba(241,245,249,.9); font-size: 12px; font-weight: 700; }
+.glass-app .master-list { gap: 10px; }
+.glass-app .master-list > button { min-height: 0; padding: 12px; gap: 10px; border: 1px solid var(--st-slate-border); border-radius: 16px; background: rgba(255,255,255,.72); box-shadow: var(--st-shadow-inner); }
+.glass-app .master-list > button.selected { background: #e2f7f5; outline: 2px solid var(--st-teal-900); outline-offset: -2px; }
+.glass-app .master-list > button > span:nth-child(2) strong { font-size: 12px; line-height: 16px; font-weight: 700; color: var(--st-ink); }
+.glass-app .master-list > button > span:nth-child(2) small { margin-top: 2px; font-size: 11px; color: var(--st-muted); }
+.glass-app .master-icon { width: 36px; height: 36px; border: 1px solid rgba(255,255,255,.9); border-radius: 12px; background: #e2f7f5; color: var(--st-teal-900); box-shadow: 0 6px 14px -4px rgba(13,59,54,.14), inset 0 1px 1px 1px rgba(255,255,255,.95); }
+.glass-app .master-list > button > svg:last-child { color: var(--st-ink); }
+.glass-app .master-field span, .glass-app .master-form label { color: var(--st-muted); font-weight: 700; font-size: 12px; }
+.glass-app .master-field input, .glass-app .master-field select { border-radius: 14px; }
+.glass-app .master-form-empty { color: var(--st-muted); }
+
+/* Ringkasan manajemen (halaman asli) */
+.glass-app .manager-home { display: flex; flex-direction: column; gap: 16px; padding: 12px 16px 0; }
+.glass-app .manager-home .simple-page-heading { margin: 0; align-items: flex-start; }
+.glass-app .manager-home .simple-page-heading h1 { font-size: 24px; line-height: 30px; }
+.glass-app .manager-home .period-switch { margin: 0; align-self: flex-start; }
+.glass-app .manager-home .daily-summary, .glass-app .manager-home .daily-shifts, .glass-app .manager-home .simple-monthly { margin: 0; padding: 16px; }
+.glass-app .manager-home .simple-section-heading h2 { font-size: 16px; line-height: 24px; font-weight: 800; color: var(--st-ink); }
+.glass-app .manager-home .daily-summary .simple-section-heading > span { padding: 2px 10px; border-radius: 9999px; background: #e2f7f5; font-size: 11px; font-weight: 700; color: var(--st-teal-900); }
+.glass-app .simple-section-heading > a { color: var(--st-teal-900); font-weight: 700; font-size: 12px; min-height: 0; }
+.glass-app .simple-totals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding-top: 14px; }
+.glass-app .simple-totals > div { padding: 13px 14px; border: 1px solid var(--st-slate-border); border-radius: 16px; background: rgba(255,255,255,.72); box-shadow: var(--st-shadow-inner); }
+.glass-app .simple-totals .lead-total { grid-column: 1 / -1; }
+.glass-app .simple-totals span { font-size: 11px; line-height: 17px; font-weight: 600; color: var(--st-muted); }
+.glass-app .simple-totals strong { margin-top: 2px; font-size: 18px; line-height: 28px; font-weight: 800; color: var(--st-ink); }
+.glass-app .simple-totals .lead-total strong { font-size: 24px; line-height: 32px; color: var(--st-ink); }
+.glass-app .simple-totals > div:nth-child(2) strong { color: var(--st-teal-700); }
+.glass-app .simple-dashboard .summary-footnote { font-size: 11px; font-weight: 500; color: var(--st-muted); }
+.glass-app .simple-shift-list { gap: 10px; margin-top: 12px; }
+.glass-app .simple-shift-row { min-height: 68px; padding: 14px; gap: 10px; border: 1px solid var(--st-slate-border); border-radius: 16px; background: rgba(255,255,255,.72); box-shadow: var(--st-shadow-inner); }
+.glass-app .simple-shift-row:first-child { border-top: 1px solid var(--st-slate-border); }
+.glass-app .simple-shift-row strong { font-size: 12px; line-height: 16px; font-weight: 700; color: var(--st-ink); }
+.glass-app .simple-shift-row small { font-size: 11px; color: var(--st-muted); }
+.glass-app .simple-shift-row > a { min-height: 0; min-width: 0; font-size: 12px; font-weight: 700; color: var(--st-teal-900); }
+.glass-app .simple-disclosure { border: 1px solid var(--st-slate-border); border-radius: 16px; padding: 0 14px; background: rgba(255,255,255,.72); }
+.glass-app .attention-report-list > a { border-top-color: var(--st-hair); }
+.glass-app .monthly-export .button { flex: 1 0 auto; }
+.glass-app .forecast-panel { margin: 0; }
+
+/* Dashboard staff (halaman asli) */
+.glass-app .staff-home { display: flex; flex-direction: column; gap: 16px; padding: 12px 16px 0; }
+.glass-app .staff-home .simple-page-heading { margin: 0; align-items: flex-start; }
+.glass-app .staff-home .simple-page-heading h1 { font-size: 24px; line-height: 30px; }
+.glass-app .staff-home .shift-task, .glass-app .staff-home .auto-submitted, .glass-app .staff-home .staff-corrections { margin: 0; padding: 16px; }
+.glass-app .shift-task-heading h2 { font-size: 16px; line-height: 24px; font-weight: 800; color: var(--st-ink); }
+.glass-app .shift-task-state { padding: 2px 10px; border-radius: 9999px; background: #ccfbf1; font-size: 11px; font-weight: 700; color: var(--st-teal-700); }
+.glass-app .shift-task-hours { margin: 10px 0; padding: 10px 14px; border: 1px solid var(--st-slate-border); border-radius: 16px; background: rgba(255,255,255,.72); box-shadow: var(--st-shadow-inner); font-size: 14px; font-weight: 800; color: var(--st-ink); }
+.glass-app .shift-task > p:not(.shift-task-hours) { margin: 0 0 16px; font-size: 12px; line-height: 18px; color: var(--st-muted); }
+.glass-app .shift-task > .button { width: 100%; min-width: 0; height: 44px; }
+.glass-app .shift-task > small { font-size: 11px; color: var(--st-muted); }
+.glass-app .auto-submitted h2, .glass-app .staff-corrections h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 14px; font-weight: 800; color: var(--st-ink); }
+.glass-app .auto-submitted p { font-size: 12px; line-height: 18px; color: var(--st-muted); }
+.glass-app .staff-corrections a { min-height: 44px; font-size: 12px; font-weight: 700; color: var(--st-teal-900); border-top: 1px solid var(--st-hair); }
+.glass-app .shift-schedule { margin: 0; }
+.glass-app .shift-schedule > summary { min-height: 48px; padding-block: 12px; font-size: 13px; font-weight: 700; color: var(--st-ink); }
+.glass-app .shift-schedule .simple-shift-list { padding-bottom: 12px; }
+.glass-app .dashboard-history-link { align-self: flex-start; margin: 0; min-height: 40px; padding: 0 16px; border: 1px solid var(--st-slate-border); border-radius: 9999px; background: rgba(255,255,255,.9); box-shadow: var(--st-shadow-inner); font-size: 12px; font-weight: 700; color: var(--st-teal-900); text-decoration: none; }
+
+/* Login & ganti password */
+.glass-app.login-page, .glass-app.password-page { display: grid; background-color: #f1f6f5; }
+.glass-app.login-page { grid-template-columns: minmax(380px, 1fr) minmax(400px, .9fr); gap: 24px; padding: 24px; }
+.glass-app .login-story { border-radius: 32px; border: 1px solid var(--st-glass-border); background: var(--st-glass); box-shadow: var(--st-shadow-card); backdrop-filter: blur(22px); color: var(--st-ink); padding: 36px 40px; }
+.glass-app .login-story h2 { color: var(--st-ink); font-weight: 800; letter-spacing: -.6px; }
+.glass-app .login-story p, .glass-app .login-story li, .glass-app .story-foot { color: var(--st-muted); }
+.glass-app .login-story li svg, .glass-app .story-foot svg { color: var(--st-teal-700); }
+.glass-app .login-panel { padding: 0; }
+.glass-app .login-card, .glass-app .password-card { width: min(420px, 100%); padding: 24px; border: 1px solid var(--st-glass-border); border-radius: 28px; background: var(--st-glass); box-shadow: var(--st-shadow-card); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); }
+.glass-app .login-card h1, .glass-app .password-card h1 { font-size: 22px; font-weight: 800; letter-spacing: -.5px; color: var(--st-ink); }
+.glass-app .login-card > label, .glass-app .password-card > label { color: var(--st-muted); font-size: 12px; font-weight: 700; }
+.glass-app .login-card input, .glass-app .password-card input { height: 44px; border: 1px solid #6b7280; border-radius: 9999px; padding: 0 16px; background: #fff; }
+.glass-app .login-card .button, .glass-app .password-card .button { height: 46px; }
+.glass-app .login-help { font-size: 12px; color: var(--st-muted); }
+.glass-app.password-page { place-items: center; padding: 24px; min-height: 100dvh; }
+.glass-app .password-mark { display: grid; place-items: center; width: 48px; height: 48px; margin-bottom: 12px; border-radius: 16px; background: #e2f7f5; color: var(--st-teal-900); box-shadow: var(--st-shadow-inner); }
+.glass-app .password-signout { color: var(--st-muted); font-weight: 600; }
+@media (max-width: 860px) { .glass-app.login-page { grid-template-columns: 1fr; padding: 16px; } .glass-app .login-story { display: none; } .glass-app .login-panel { min-height: calc(100dvh - 32px); display: grid; place-items: center; } }
+.glass-app.login-page, .glass-app.password-page {
+  background: radial-gradient(127.28% 134.35% at 10% 5%, rgba(78,205,196,.3) 0%, rgba(78,205,196,0) 48%), radial-gradient(130.11% 127.28% at 92% 10%, rgba(242,92,25,.16) 0%, rgba(242,92,25,0) 45%), radial-gradient(70.71% 84.85% at 50% 60%, rgba(167,243,208,.35) 0%, rgba(167,243,208,0) 55%), radial-gradient(124.45% 130.11% at 88% 92%, rgba(78,205,196,.24) 0%, rgba(78,205,196,0) 45%), #f1f6f5;
+}
+
+/* Daftar draf di /staff */
+.glass-app .staff-drafts { display: flex; flex-direction: column; gap: 16px; padding: 16px; border-radius: 24px; background: var(--st-glass); border: 1px solid var(--st-glass-border); box-shadow: var(--st-shadow-card); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); }

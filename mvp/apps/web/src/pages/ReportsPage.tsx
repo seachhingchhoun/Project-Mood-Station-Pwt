@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../auth';
-import { ErrorState, LoadingState, PageHeader, StatusBadge, currency, formatShiftDate, isAutoSubmitted } from '../components/Ui';
+import { ErrorState, LoadingState, StatusBadge, currency, formatShiftDate, isAutoSubmitted } from '../components/Ui';
 import type { ReportStatus, ShiftReport } from '../types';
 
 export function ReportsPage() {
@@ -42,58 +42,65 @@ export function ReportsPage() {
   const filtersActive = Boolean(query || shift || status || flagged || from || to);
   const resetFilters = () => { setQuery(''); setShift(''); setStatus(''); setFlagged(''); setFrom(''); setTo(''); };
 
-  return <div className="page-wrap reports-workspace">
-    <PageHeader
-      eyebrow="Riwayat operasional"
-      title="Laporan shift"
-      description={user?.role === 'MANAGEMENT'
+  const issueOnly = flagged === 'yes';
+  return <div className="st-main st-main--shift reports-workspace">
+    <div className="st-title st-title--shift">
+      <div className="st-eyebrow">Riwayat operasional</div>
+      <h1>Laporan shift</h1>
+      <p>{user?.role === 'MANAGEMENT'
         ? 'Cari laporan tertentu atau tampilkan laporan dengan data yang perlu diperiksa.'
-        : 'Cari laporan shift yang pernah Anda input dan periksa rincian rekamannya.'}
-    />
+        : 'Cari laporan shift yang pernah Anda input dan periksa rincian rekamannya.'}</p>
+    </div>
 
-    <section className="report-ledger-summary" aria-label="Ringkasan laporan">
-      <div><span>Semua laporan</span><strong>{reports.length}</strong><small>tersimpan</small></div>
-      <div><span>Sudah tercatat</span><strong>{recordedCount}</strong><small>laporan final</small></div>
-      <div className={flaggedCount ? 'summary-attention' : ''}><span>Perlu diperiksa</span><strong>{flaggedCount}</strong><small>laporan</small></div>
-      <div className="summary-total"><span>Total hasil filter</span><strong>{currency(visibleTotal)}</strong><small>{filtered?.length || 0} laporan tampil</small></div>
+    <section className="st-shift-stats" aria-label="Ringkasan laporan">
+      <div className="st-glass st-shift-stat"><span>Semua laporan</span><b>{reports.length}</b><small>tersimpan</small></div>
+      <div className="st-glass st-shift-stat t-teal"><span>Sudah tercatat</span><b>{recordedCount}</b><small>laporan final</small></div>
+      <div className="st-glass st-shift-stat t-rose"><span>Perlu diperiksa</span><b>{flaggedCount}</b><small>laporan</small></div>
+      <div className="st-glass st-shift-stat is-wide"><span>Total hasil filter</span><b>{currency(visibleTotal)}</b><small>{filtered?.length || 0} laporan tampil</small></div>
     </section>
 
-    <section className="panel report-ledger">
-      <div className="report-search-row">
-        <label className="report-search-field">
-          <Search size={18} />
-          <span className="sr-only">Cari laporan</span>
-          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Cari nomor, staff, menu, atau barang" />
-        </label>
-        <label><span>Shift</span><select value={shift} onChange={(event) => setShift(event.target.value)}><option value="">Semua shift</option>{shifts.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-        <label><span>Status</span><select value={status} onChange={(event) => setStatus(event.target.value as ReportStatus | '')}><option value="">Semua status</option><option>DRAFT</option><option>RECORDED</option><option>REOPENED</option><option>CANCELLED</option></select></label>
-        <details className="report-more-filters">
-          <summary><SlidersHorizontal size={16} />Filter lanjutan</summary>
-          <div>
-            <label><span>Perlu diperiksa</span><select value={flagged} onChange={(event) => setFlagged(event.target.value)}><option value="">Semua laporan</option><option value="yes">Ya</option><option value="no">Tidak</option></select></label>
-            <label><span>Dari tanggal</span><input type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></label>
-            <label><span>Sampai tanggal</span><input type="date" value={to} min={from} onChange={(event) => setTo(event.target.value)} /></label>
+    <section className="st-glass st-shift-panel" aria-label="Daftar laporan shift">
+      <label className="st-shift-search">
+        <Search size={18} aria-hidden />
+        <span className="sr-only">Cari laporan</span>
+        <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Cari nomor, staff, menu, atau barang" />
+      </label>
+      <div className="st-shift-selects">
+        <select className="st-shift-select" aria-label="Filter shift" value={shift} onChange={(event) => setShift(event.target.value)}><option value="">Semua shift</option>{shifts.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
+        <select className="st-shift-select" aria-label="Filter status" value={status} onChange={(event) => setStatus(event.target.value as ReportStatus | '')}>
+          <option value="">Semua status</option><option value="DRAFT">Belum dikirim</option><option value="RECORDED">Tercatat</option><option value="REOPENED">Perlu diperbaiki</option><option value="CANCELLED">Dibatalkan</option>
+        </select>
+      </div>
+      <div className="st-shift-selects st-shift-dates">
+        <label><span>Dari</span><input type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></label>
+        <label><span>Sampai</span><input type="date" value={to} min={from} onChange={(event) => setTo(event.target.value)} /></label>
+      </div>
+      <div className="st-shift-bar">
+        <span>{filtered?.length || 0} dari {reports.length} laporan</span>
+        <button type="button" className="st-shift-chip" aria-pressed={issueOnly} onClick={() => setFlagged(issueOnly ? '' : 'yes')}><SlidersHorizontal size={14} aria-hidden />Perlu diperiksa</button>
+      </div>
+      {filtersActive && <button type="button" className="st-shift-reset" onClick={resetFilters}>Reset filter</button>}
+
+      <div className="st-shift-list">
+        {filtered?.map((report) => <article key={report.id} className={`st-shift-card is-link${report.flags.length ? ' has-issue' : ''}`} role="link" tabIndex={0}
+          onClick={() => navigate(`/reports/${report.id}`)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); navigate(`/reports/${report.id}`); } }}>
+          <div className="st-shift-top">
+            <div className="st-shift-head"><h3>{report.reportNo}</h3><p>{formatShiftDate(report.operationalDate, report.shift)}{isAutoSubmitted(report) ? ' · Terkirim otomatis' : ''}</p></div>
+            <StatusBadge status={report.status} />
           </div>
-        </details>
+          <div className="st-shift-mid">
+            <div className="st-shift-who"><strong>{report.shift.name}</strong><span>{report.shift.startTime}–{report.shift.endTime} • {report.submittedByName}</span></div>
+            <b className="st-shift-total">{currency(report.totalSalesAmount)}</b>
+          </div>
+          <div className="st-shift-foot">
+            {report.flags.length
+              ? <span className="st-shift-issue"><TriangleAlert size={12} aria-hidden />Periksa: {report.flags.length}</span>
+              : <span className="st-shift-code">Periksa: 0</span>}
+            <span className="st-shift-detail">Detail<ArrowRight size={14} aria-hidden /></span>
+          </div>
+        </article>)}
+        {!filtered?.length && <p className="st-shift-empty"><FileClock size={20} aria-hidden /> Tidak ada laporan yang cocok dengan filter.</p>}
       </div>
-
-      <div className="report-result-line">
-        <span><strong>{filtered?.length || 0}</strong> dari {reports.length} laporan</span>
-        {filtersActive && <button className="button-link" onClick={resetFilters}>Reset filter</button>}
-      </div>
-
-      {filtered?.length ? <div className="report-list" role="list">
-        <div className="report-list-head" aria-hidden="true"><span>Laporan</span><span>Shift</span><span>Diisi oleh</span><span>Status</span><span>Periksa</span><span>Total</span><span /></div>
-        {filtered.map((report) => <button className="report-list-row" role="listitem" key={report.id} onClick={() => navigate(`/reports/${report.id}`)}>
-          <span className="report-identity"><strong>{report.reportNo}</strong><small>{formatShiftDate(report.operationalDate, report.shift)}{isAutoSubmitted(report) ? ' · Terkirim otomatis' : ''}</small></span>
-          <span className="report-shift"><strong>{report.shift.name}</strong><small>{report.shift.startTime}–{report.shift.endTime}</small></span>
-          <span className="report-submitter">{report.submittedByName}</span>
-          <span className="report-status"><StatusBadge status={report.status} /></span>
-          <span className={`report-flags ${report.flags.length ? 'has-flags' : ''}`}>{report.flags.length ? <TriangleAlert size={14} /> : null}{report.flags.length}</span>
-          <strong className="report-amount">{currency(report.totalSalesAmount)}</strong>
-          <ArrowRight className="report-open" size={16} />
-        </button>)}
-      </div> : <div className="empty-state"><FileClock size={24} />Tidak ada laporan yang cocok dengan filter.</div>}
     </section>
   </div>;
 }

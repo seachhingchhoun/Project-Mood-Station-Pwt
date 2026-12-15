@@ -245,9 +245,9 @@ export function createApp() {
     response.json({ auditLogs: await store.listAuditLogs(Number(request.query.limit || 100)) });
   });
 
-  app.get('/api/shift-reports', (request: AuthRequest, response) => {
-    const reports = store.reports.filter((report) => request.user!.role === 'MANAGEMENT' || report.submittedBy === request.user!.id);
-    response.json({ reports: reports.sort(sortReports).map((report) => enrichReport(report)) });
+  // Riwayat/daftar laporan hanya untuk Management; staff memakai /api/dashboard/staff dan membuka laporannya sendiri lewat id.
+  app.get('/api/shift-reports', requireRole('MANAGEMENT'), (_request: AuthRequest, response) => {
+    response.json({ reports: [...store.reports].sort(sortReports).map((report) => enrichReport(report)) });
   });
 
   app.post('/api/shift-reports', requireRole('STAFF'), async (request: AuthRequest, response) => {

@@ -1,85 +1,58 @@
-import { BarChart3, Boxes, ClipboardCheck, History, LogOut, Menu, Moon, Settings, Sun, X } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { NavLink, useNavigate } from 'react-router-dom';
+import { Archive, BarChart3, Boxes, ClipboardCheck, History, LayoutDashboard, LogOut, ReceiptText, Settings } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import '@fontsource-variable/plus-jakarta-sans';
+import '../sales-today.css';
+import '../glass.css';
 import { useAuth } from '../auth';
-import { useTheme } from '../theme';
-import { ThemeControl } from './ThemeControl';
+import { GlassNavbar } from './sales-today/GlassNavbar';
+import type { NavItem } from './sales-today/NavDrawer';
+
+function pageTitle(pathname: string) {
+  if (/^\/reports\/\d+/.test(pathname)) return 'Detail laporan shift';
+  if (pathname.startsWith('/reports')) return 'Laporan shift';
+  if (pathname.startsWith('/management/inventory-operations')) return 'Stok & pembelian';
+  if (pathname.startsWith('/management/master')) return 'Master data';
+  if (pathname.startsWith('/management/audit')) return 'Audit log';
+  if (pathname.startsWith('/management')) return 'Ringkasan cafe';
+  return 'Dashboard';
+}
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
-  const { resolvedTheme, setPreference } = useTheme();
   const navigate = useNavigate();
-  const [open, setOpen] = useState(false);
-  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const { pathname, search } = useLocation();
   const isManagement = user?.role === 'MANAGEMENT';
   const home = isManagement ? '/management' : '/staff';
 
-  useEffect(() => {
-    document.body.classList.toggle('nav-open', open);
-    const closeWithEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && open) {
-        setOpen(false);
-        menuButtonRef.current?.focus();
-      }
-    };
-    window.addEventListener('keydown', closeWithEscape);
-    return () => {
-      document.body.classList.remove('nav-open');
-      window.removeEventListener('keydown', closeWithEscape);
-    };
-  }, [open]);
+  const onReport = /^\/reports\/\d+/.test(pathname);
+  const invTab = new URLSearchParams(search).get('tab') === 'inventory';
+  const staffItems: NavItem[] = [
+    { to: '/staff', label: 'Dashboard', Icon: LayoutDashboard, active: pathname === '/staff' },
+    { to: '/staff?go=sales', label: 'Penjualan', Icon: ReceiptText, active: onReport && !invTab },
+    { to: '/staff?go=inventory', label: 'Inventori', Icon: Archive, active: onReport && invTab },
+  ];
+  const items: NavItem[] = !isManagement ? staffItems : [
+    { to: home, label: isManagement ? 'Ringkasan' : 'Dashboard', Icon: BarChart3 },
+    { to: '/reports', label: 'Laporan shift', Icon: ClipboardCheck, end: false },
+    ...(isManagement ? [
+      { to: '/management/inventory-operations', label: 'Stok & pembelian', Icon: Boxes },
+      { to: '/management/master', label: 'Master data', Icon: Settings },
+      { to: '/management/audit', label: 'Audit log', Icon: History },
+    ] : []),
+  ];
 
   const signOut = () => { logout(); navigate('/login'); };
-  const closeNavigation = () => {
-    if (!open) return;
-    setOpen(false);
-    window.setTimeout(() => document.getElementById('main-content')?.focus(), 0);
-  };
-  return (
-    <div className="app-shell">
-      <a className="skip-link" href="#main-content">Lewati ke konten utama</a>
-      <header className="mobile-header">
-        <Brand compact />
-        <div className="mobile-header-actions">
-          <button className="icon-button" onClick={() => setPreference(resolvedTheme === 'dark' ? 'light' : 'dark')} aria-label={`Gunakan tema ${resolvedTheme === 'dark' ? 'terang' : 'gelap'}`}>
-            {resolvedTheme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
-          </button>
-          <button ref={menuButtonRef} className="icon-button" onClick={() => setOpen((value) => !value)} aria-label={open ? 'Tutup menu' : 'Buka menu'} aria-expanded={open}>
-            {open ? <X size={22} /> : <Menu size={22} />}
-          </button>
-        </div>
-      </header>
-      <aside className={`sidebar ${open ? 'sidebar-open' : ''}`} aria-label="Navigasi utama">
-        <Brand />
-        <div className="workspace-context">
-          <span>Workspace</span>
-          <strong>Operasional 24 jam</strong>
-          <small>1 laporan per shift</small>
-        </div>
-        <span className="nav-group-label">Menu utama</span>
-        <nav className="side-nav" onClick={closeNavigation}>
-          <NavLink to={home} end><BarChart3 size={19} /><span>Dashboard</span></NavLink>
-          <NavLink to="/reports"><ClipboardCheck size={19} /><span>Laporan shift</span></NavLink>
-          {isManagement && <NavLink to="/management/inventory-operations"><Boxes size={19} /><span>Stok & pembelian</span></NavLink>}
-          {isManagement && <NavLink to="/management/master"><Settings size={19} /><span>Master data</span></NavLink>}
-          {isManagement && <NavLink to="/management/audit"><History size={19} /><span>Audit log</span></NavLink>}
-        </nav>
-        <div className="sidebar-footer">
-          <ThemeControl />
-          <div className="sidebar-profile">
-            <div className="avatar">{user?.fullName.split(' ').map((part) => part[0]).slice(0, 2).join('')}</div>
-            <div><strong>{user?.fullName}</strong><span>{isManagement ? 'Manajemen' : 'Staff shift'}</span></div>
-            <button className="icon-button" onClick={signOut} title="Keluar" aria-label="Keluar"><LogOut size={18} /></button>
-          </div>
-        </div>
-      </aside>
+  const footer = <div className="glass-profile">
+    <div className="glass-profile-text"><strong>{user?.fullName}</strong><span>{isManagement ? 'Manajemen' : 'Staff shift'}</span></div>
+    <button type="button" className="glass-logout" onClick={signOut}><LogOut size={16} aria-hidden /> Keluar</button>
+  </div>;
+
+  return <div className="st-page glass-app">
+    <a className="skip-link" href="#main-content">Lewati ke konten utama</a>
+    <div className="glass-container">
+      <GlassNavbar storeName={onReport && !isManagement ? (invTab ? 'Inventori' : 'Penjualan') : pageTitle(pathname)} items={items} footer={footer} />
       <main className="main-content" id="main-content" tabIndex={-1}>{children}</main>
-      {open && <button className="sidebar-backdrop" aria-label="Tutup menu" onClick={() => setOpen(false)} />}
     </div>
-  );
+  </div>;
 }
-
-function Brand({ compact = false }: { compact?: boolean }) {
-  return <div className={`brand ${compact ? 'brand-compact' : ''}`}><img className="brand-logo" src="/brand/mood-station-logo.png" alt="Mood Station Cafe" /><span><b>Mood Station</b><small>Operasional cafe · 24 jam</small></span></div>;
-}
-

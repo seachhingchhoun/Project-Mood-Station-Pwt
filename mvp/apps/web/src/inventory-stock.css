@@ -1,0 +1,4 @@
+/* Inventori Bahan & Stok (Figma node 7:503) — extras on top of sales-today.css */
+.st-page .inv-stock-end { color: var(--st-teal-900); }
+.st-page .inv-stock-end.is-low { color: var(--st-orange-700); }
+.st-page .inv-used-badge { padding: 4px 10px; border-radius: 9999px; background: #ffedd5; font-size: 12px; line-height: 16px; font-weight: 700; color: var(--st-orange-700); white-space: nowrap; }

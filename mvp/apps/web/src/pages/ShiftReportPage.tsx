@@ -3,9 +3,23 @@ import {
   Minus, Package, Plus, Save, Search, Send, ShoppingBag, UserRoundCog,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { SummaryCard } from '../components/sales-today/SummaryCard';
+import { SUMMARY_ICONS } from './salesTodayData';
+import '../sales-today.css';
+import catDrinkIcon from '../assets/sales-today/cat-drink.svg';
+import catFoodIcon from '../assets/sales-today/cat-food.svg';
+import coffeeIcon from '../assets/sales-today/coffee.svg';
+import croissantIcon from '../assets/sales-today/croissant.svg';
+import filterIcon from '../assets/sales-today/filter.svg';
+import searchIcon from '../assets/sales-today/search.svg';
+import minusIcon from '../assets/sales-today/minus.svg';
+import plusIcon from '../assets/sales-today/plus.svg';
+import saveIcon from '../assets/sales-today/save.svg';
+import sendIcon from '../assets/sales-today/send.svg';
 import { api } from '../api';
 import { useAuth } from '../auth';
+import { ReadOnlyReport } from '../components/ReadOnlyReport';
 import { ErrorState, LoadingState, StatusBadge, currency, formatShiftDate, formatTime, isAutoSubmitted, shiftLabel } from '../components/Ui';
 import { emptyInventoryFilters, InventoryChecklist } from '../components/InventoryChecklist';
 import type { InventoryLine, MenuItem, ShiftAccess, ShiftReport, User } from '../types';
@@ -38,7 +52,9 @@ export function ShiftReportPage() {
   const [salesQty, setSalesQty] = useState<Record<number, number>>({});
   const [inventory, setInventory] = useState<InventoryLine[]>([]);
   const [note, setNote] = useState('');
-  const [tab, setTab] = useState<EntryTab>('sales');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [tab, setTabState] = useState<EntryTab>(searchParams.get('tab') === 'inventory' ? 'inventory' : 'sales');
+  const setTab = (next: EntryTab) => { setTabState(next); setSearchParams(next === 'inventory' ? { tab: 'inventory' } : {}, { replace: true }); };
   const [message, setMessage] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>('idle');
@@ -255,7 +271,7 @@ export function ShiftReportPage() {
 
   const salesCategories = unique(master.menus.map((menu) => menu.category));
   const normalizedQuery = query.trim().toLocaleLowerCase('id-ID');
-  const matchingMenus = master.menus.filter((menu) => matchesQuery(normalizedQuery, menu.code, menu.name, menu.category));
+  const matchingMenus = master.menus.filter((menu) => matchesQuery(normalizedQuery, menu.name, menu.category));
   const visibleMenus = matchingMenus.filter((menu) => {
     if (salesCategory !== 'Semua' && menu.category !== salesCategory) return false;
     if (salesFilter === 'sold') return (salesQty[menu.id] || 0) > 0;
@@ -280,92 +296,123 @@ export function ShiftReportPage() {
       : `Siap dikirim ke rekap manajemen${report.status === 'DRAFT' ? `. Terkirim otomatis pukul ${formatTime(report.access.endsAt)} WIB` : ''}`;
   const submitButton = <button type="button" className="button button-primary submit-report" onClick={submit} disabled={saving || !canSubmit} aria-describedby="submit-hint">Kirim laporan <Send size={17} /></button>;
 
-  return <div className={`report-page simplified-report ${!readOnly ? 'report-page-editable' : ''}`}>
-    <header className="report-header">
-      <button className="icon-button" onClick={() => navigate(-1)} aria-label="Kembali"><ArrowLeft size={20} /></button>
-      <div><span className="context-label">{report.reportNo}</span><h1>{shiftLabel(report.shift.name)} · {formatShiftDate(report.operationalDate, report.shift)}</h1><p>{report.shift.startTime}–{report.shift.endTime} WIB · {report.needsAssignee ? 'Belum diisi staff' : `Diisi oleh ${report.submittedByName}`}</p></div>
-      <StatusBadge status={report.status} />
-    </header>
-
-    {message && <div className={`alert alert-${message.type}`} role={message.type === 'error' ? 'alert' : 'status'} aria-live="polite">{message.type === 'success' ? <CheckCircle2 size={18} /> : <AlertTriangle size={18} />}{message.text}</div>}
-    {report.status === 'DRAFT' && readOnly && <div className={`shift-window-note window-${report.access.state.toLowerCase()}`}><Clock3 size={19} /><div><strong>{shiftWindowTitle(report.access.state)}</strong><span>{report.access.message}</span></div></div>}
-
-    <div className="report-layout">
-      <section className="report-form panel">
-        <div className="report-tabs" role="group" aria-label="Pilih bagian laporan">
-          <button type="button" aria-pressed={tab === 'sales'} className={tab === 'sales' ? 'active' : ''} onClick={() => setTab('sales')}>
-            <ShoppingBag size={18} /><div><span>Penjualan</span><small>{totals.qty} item terjual</small></div><Check size={17} />
-          </button>
-          <button type="button" aria-pressed={tab === 'inventory'} className={tab === 'inventory' ? 'active' : ''} onClick={() => setTab('inventory')}>
-            <Package size={18} /><div><span>Stok barang</span><small>{inventory.length} barang</small></div><Check size={17} />
-          </button>
-        </div>
-
-        {tab === 'sales' && <div className="entry-command" data-ui>
-          <div className="entry-progress-row">
-            <div><strong>{totals.qty}</strong><span>item terjual</span></div>
-            <span className={`autosave-state save-${saveState}`} role="status" aria-live="polite">{saveStateLabel(saveState, readOnly)}</span>
-          </div>
-          <label className="entry-search"><Search size={17} /><span className="sr-only">Cari item</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={tab === 'sales' ? 'Cari menu atau kode' : 'Cari nama barang'} /></label>
-          <div className="entry-filter-controls">
-            <label><span>Status</span><select value={salesFilter} onChange={(event) => setSalesFilter(event.target.value as EntryFilter)}>
-              <option value="all">Semua</option>
-              <option value="sold">Ada penjualan</option>
-              <option value="zero">Qty 0</option>
-            </select></label>
-            <label><span>Kategori</span><select value={salesCategory} onChange={(event) => setSalesCategory(event.target.value)}>
-              <option value="Semua">Semua</option>
-              {salesCategories.map((category) => <option value={category} key={category}>{category}</option>)}
-            </select></label>
-            {!readOnly && <button type="button" className="entry-next" onClick={() => focusNextSales(activeSalesId || undefined)}>Menu berikutnya <ChevronRight size={15} /></button>}
-          </div>
-        </div>}
-
-        {tab === 'sales' ? <div className="form-section rapid-entry-section">
-          <div className="form-title"><div><h2>Penjualan menu</h2><p>Semua qty dimulai dari 0. Ubah hanya menu yang terjual.</p></div><div className="form-completion"><strong>{totals.qty}</strong><span>item terjual</span></div></div>
-          {salesGroups.length ? <div className="entry-groups">{salesGroups.map(([category, menus]) => {
-            const categoryTotal = master.menus.filter((menu) => menu.category === category).length;
-            const categorySold = master.menus.filter((menu) => menu.category === category && (salesQty[menu.id] || 0) > 0).length;
-            return <section className="entry-category" key={category} aria-labelledby={`sales-${slug(category)}`}>
-              <div className="entry-category-heading"><div><h3 id={`sales-${slug(category)}`}>{category}</h3><span>{categorySold} dari {categoryTotal} menu terjual</span></div></div>
-              <div className="sales-list">{menus.map((menu) => {
-                const qty = salesQty[menu.id] || 0;
-                const checked = qty > 0;
-                return <div className={`sales-row ${checked ? 'sales-row-filled' : ''}`} key={menu.id}>
-                  <span className="item-code">{menu.code}</span>
-                  <div className="sales-item-copy"><strong>{menu.name}</strong><small>{currency(menu.price)} · {qty} terjual</small></div>
-                  <div className="qty-stepper" aria-label={`Qty ${menu.name}`}>
-                    <button type="button" disabled={readOnly || qty === 0} onClick={() => { setActiveSalesId(menu.id); setMenuQty(menu.id, qty - 1); }} aria-label={`Kurangi ${menu.name}`}><Minus size={15} /></button>
-                    <input ref={(element) => { if (element) salesInputRefs.current.set(menu.id, element); else salesInputRefs.current.delete(menu.id); }} type="number" inputMode="numeric" min="0" step="1" disabled={readOnly} value={qty} aria-label={`Jumlah ${menu.name}`} onFocus={(event) => { setActiveSalesId(menu.id); event.currentTarget.select(); }} onKeyDown={(event) => { if (['.', ',', 'e', 'E', '-', '+'].includes(event.key)) event.preventDefault(); if (event.key === 'Enter') { event.preventDefault(); focusNextSales(menu.id); } }} onChange={(event) => setMenuQty(menu.id, Number(event.target.value))} />
-                    <button type="button" disabled={readOnly} onClick={() => { setActiveSalesId(menu.id); setMenuQty(menu.id, qty + 1); }} aria-label={`Tambah ${menu.name}`}><Plus size={15} /></button>
-                  </div>
-                  <div className="line-total">{currency(qty * menu.price)}</div>
-                </div>;
-              })}</div>
-            </section>;
-          })}</div> : <EntryEmpty query={query} pending={pendingSales} />}
-          <label className={`field-full ${noteRequired ? 'field-required' : ''}`}><span>Catatan shift {noteRequired ? <b className="required-mark">Wajib</b> : <span className="optional-mark">(opsional)</span>}</span><small id="shift-note-help">{noteRequired ? 'Wajib diisi karena belum ada penjualan. Jelaskan kondisinya.' : 'Tulis bila ada kondisi khusus selama shift.'}</small><textarea id="shift-note" aria-describedby="shift-note-help" aria-required={noteRequired} maxLength={500} disabled={readOnly} value={note} onChange={(event) => { setNote(event.target.value); markDirty(); }} placeholder="Contoh: mesin kopi sedang diperbaiki" /></label>
-          <button type="button" className="button button-secondary next-button" onClick={() => setTab('inventory')}>Lanjut ke stok barang <ChevronRight size={17} /></button>
-        </div> : <InventoryChecklist lines={inventory} readOnly={readOnly} categories={master.inventoryItems} filters={inventoryFilters} onFiltersChange={setInventoryFilters} onChange={changeInventoryOutgoing} />}
-
-      </section>
-
-      <aside className="report-summary panel">
-        <details className="report-summary-disclosure" open={readOnly || !isMobile}><summary>Ringkasan laporan <span>{currency(totals.sales)}</span></summary>
-        
-        <span className="context-label">Ringkasan shift</span><h2>{readOnly ? 'Hasil laporan' : 'Periksa sebelum submit'}</h2>
-        <div className="summary-list"><div><span><ClipboardList size={17} /> Item terjual</span><strong>{totals.qty}</strong></div><div><span>Total penjualan</span><strong>{currency(totals.sales)}</strong></div><div><span>Total komisi</span><strong>{currency(totals.commission)}</strong></div><div><span>Menu tersedia</span><strong>{master.menus.length}</strong></div><div><span>Barang stok</span><strong>{inventory.length}</strong></div></div>
-        {report.flags.length > 0 && <div className="recorded-flags"><strong>Data perlu diperiksa</strong>{report.flags.map((flag) => <span key={flag.id}><AlertTriangle size={15} />{flag.message}</span>)}</div>}
-        {!readOnly ? <div className="summary-actions"><button type="button" className="button button-secondary button-wide" onClick={save} disabled={saving}><Save size={17} /> Simpan sekarang</button></div> : <div className="locked-note"><CheckCircle2 size={22} /><div><strong>{report.status === 'DRAFT' ? (report.access.canEdit ? 'Belum dikirim staff' : 'Waktu input sudah ditutup') : report.status === 'REOPENED' ? 'Menunggu perbaikan staff' : 'Laporan sudah dikunci'}</strong><span>{report.status === 'DRAFT' ? report.access.message : report.status === 'REOPENED' ? `Laporan dikembalikan kepada ${report.submittedByName}.` : 'Manajemen perlu membuka kembali laporan sebelum dapat dikoreksi.'}</span></div></div>}
+  const managerBoxes = <>
         {user?.role === 'MANAGEMENT' && report.status === 'RECORDED' && <div className="reopen-box"><strong>Buka kembali laporan</strong><p>{report.needsAssignee ? 'Tidak ada staff yang mengisi laporan ini. Pilih staff yang bertugas agar dapat melengkapinya.' : `Gunakan jika laporan belum lengkap atau ada data yang harus diperbaiki. ${report.submittedByName} akan melakukan koreksi.`}</p>{report.needsAssignee && <ReopenStaffField value={reopenAssignee} onChange={setReopenAssignee} />}<label htmlFor="reopen-reason">Alasan perbaikan <small id="reopen-help">Minimal 10 karakter.</small><textarea id="reopen-reason" aria-describedby="reopen-help" aria-invalid={reopenReason.length > 0 && reopenReason.trim().length < 10} value={reopenReason} onChange={(event) => setReopenReason(event.target.value)} placeholder="Contoh: jumlah stok akhir perlu dikoreksi" /></label><button type="button" className="button button-warning button-wide" onClick={reopen} disabled={saving}><AlertTriangle size={16} /> Buka untuk diperbaiki</button></div>}
         {user?.role === 'MANAGEMENT' && ['DRAFT', 'REOPENED'].includes(report.status) && <AssignBox report={report} onAssigned={(next, text) => { setReport(next); setMessage({ type: 'success', text }); }} />}
         {user?.role === 'MANAGEMENT' && report.status === 'DRAFT' && <div className="cancel-draft-box"><strong>Batalkan draft ini</strong><p>Gunakan jika laporan dibuat untuk tanggal atau shift yang keliru. Riwayat pembatalan tetap disimpan.</p><label htmlFor="cancel-reason">Alasan pembatalan <small id="cancel-help">Minimal 10 karakter.</small><textarea id="cancel-reason" aria-describedby="cancel-help" aria-invalid={cancelReason.length > 0 && cancelReason.trim().length < 10} value={cancelReason} onChange={(event) => setCancelReason(event.target.value)} placeholder="Contoh: draft dibuat pada shift yang salah" /></label><button type="button" className="button button-danger button-wide" onClick={cancelDraft} disabled={saving}><AlertTriangle size={16} /> Batalkan draft</button></div>}
-        </details>
-        {!readOnly && !isMobile && <div className="desktop-report-actions"><span className={`autosave-state save-${saveState}`} role="status">{saveStateLabel(saveState, readOnly)}</span>{submitButton}<small id="submit-hint">{submitHint}</small></div>}
-      </aside>
+  </>;
+  if (readOnly) return <ReadOnlyReport report={report} message={message} managerBoxes={managerBoxes} />;
+
+  const isDrink = (category: string) => /minum|drink|kopi|coffee|tea|teh/i.test(category);
+  const catIcon = (category: string) => isDrink(category) ? catDrinkIcon : catFoodIcon;
+  const itemIcon = (category: string) => isDrink(category) ? coffeeIcon : croissantIcon;
+  const soldMenus = master.menus.filter((menu) => (salesQty[menu.id] || 0) > 0);
+  const soldPct = master.menus.length ? (soldMenus.length / master.menus.length) * 100 : 0;
+  const stateLabel = saveStateLabel(saveState, readOnly);
+  const actions = <div className="st-actions">
+    <button type="button" className="st-btn st-btn-secondary" onClick={save} disabled={saving}><img src={saveIcon} alt="" width={18} height={18} /><span>Simpan Draf</span></button>
+    <button type="button" className="st-btn st-btn-primary" onClick={submit} disabled={saving || !canSubmit} aria-describedby="submit-hint"><img src={sendIcon} alt="" width={18} height={18} /><span>Kirim Laporan</span></button>
+  </div>;
+
+  return <div className="st-main st-main--shift staff-report">
+    <div className="st-title">
+      <h1>{tab === 'sales' ? 'Penjualan Hari Ini' : 'Stok Barang'}</h1>
+      <p>{shiftLabel(report.shift.name)} · {formatShiftDate(report.operationalDate, report.shift)} ({report.shift.startTime} – {report.shift.endTime}) · {report.reportNo}</p>
+    </div>
+    {message && <div className={`alert alert-${message.type}`} role={message.type === 'error' ? 'alert' : 'status'} aria-live="polite">{message.type === 'success' ? <CheckCircle2 size={18} /> : <AlertTriangle size={18} />}{message.text}</div>}
+    <div className="st-tabs st-tabs--fixed" role="group" aria-label="Pilih bagian laporan">
+      <button type="button" className={tab === 'sales' ? 'is-on' : ''} aria-pressed={tab === 'sales'} onClick={() => setTab('sales')}>Penjualan</button>
+      <button type="button" className={tab === 'inventory' ? 'is-on' : ''} aria-pressed={tab === 'inventory'} onClick={() => setTab('inventory')}>Stok barang</button>
     </div>
 
-    {!readOnly && isMobile && <div className="mobile-report-bar"><div><span>{saveStateLabel(saveState, readOnly)}</span><strong id="submit-hint">{submitHint}</strong></div>{submitButton}</div>}
+    {tab === 'sales' ? <>
+      <section className="st-summary-grid" aria-label="Ringkasan Penjualan Hari Ini">
+        <button type="button" className="st-card-link" aria-pressed={salesFilter === 'all'} onClick={() => setSalesFilter('all')}><SummaryCard label="Semua Menu" icon={SUMMARY_ICONS.menu} tone="mint" color="ink" value={`${master.menus.length} Menu`} caption={`${salesCategories.length} kategori aktif`} selected={salesFilter === 'all'} /></button>
+        <button type="button" className="st-card-link" aria-pressed={salesFilter === 'sold'} onClick={() => setSalesFilter(salesFilter === 'sold' ? 'all' : 'sold')}><SummaryCard label="Terjual" icon={SUMMARY_ICONS.check} tone="teal" color="teal" value={`${totals.qty} Item`} caption={`${soldMenus.length} menu terjual`} progress={soldPct} selected={salesFilter === 'sold'} /></button>
+        <button type="button" className="st-card-link" aria-pressed={salesFilter === 'zero'} onClick={() => setSalesFilter(salesFilter === 'zero' ? 'all' : 'zero')}><SummaryCard label="Belum Terjual" icon={SUMMARY_ICONS.alert} tone="orange" color="orange" value={`${master.menus.length - soldMenus.length} Menu`} caption={soldMenus.length ? 'Belum ada qty' : 'Belum ada transaksi'} selected={salesFilter === 'zero'} /></button>
+        <SummaryCard label="Status" icon={sendIcon} tone="rose" color="rose" value={report.status === 'REOPENED' ? 'Perbaiki' : 'Draf'} caption={canSubmit ? 'Siap dikirim' : 'Belum bisa dikirim'} />
+      </section>
+
+      <div className="st-split">
+        <section className="st-glass st-menu-section">
+          <div className="st-search-row">
+            <label className="st-search">
+              <img src={searchIcon} alt="" width={18} height={18} />
+              <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Cari nama menu" placeholder="Cari nama menu" />
+            </label>
+            <label className="st-round-btn st-round-btn-40 st-filter-select" aria-label="Pilih kategori menu">
+              <img src={filterIcon} alt="" width={18} height={18} />
+              <select value={salesCategory} onChange={(event) => setSalesCategory(event.target.value)} aria-label="Kategori menu">
+                <option value="Semua">Semua kategori</option>
+                {salesCategories.map((category) => <option value={category} key={category}>{category}</option>)}
+              </select>
+            </label>
+          </div>
+          <div className="st-filter-head">
+            <h2>{salesFilter === 'sold' ? 'Menu Terjual Hari Ini' : salesFilter === 'zero' ? 'Menu Belum Terjual' : salesCategory === 'Semua' ? 'Daftar Menu' : salesCategory}</h2>
+            <span className="st-badge">{visibleMenus.length} item</span>
+          </div>
+          <div className="st-menu-list">
+            {salesGroups.length ? salesGroups.map(([category, menus]) => <section className="st-category" key={category} aria-labelledby={`sales-${slug(category)}`}>
+              <div className="st-category-head">
+                <div className="st-category-title">
+                  <span className={`st-icon-box st-icon-28 st-tone-${isDrink(category) ? 'mint' : 'orange'}`}><img src={catIcon(category)} alt="" width={14} height={14} /></span>
+                  <h3 id={`sales-${slug(category)}`}>{category}</h3>
+                </div>
+                <span className="st-count-pill">{menus.length} item</span>
+              </div>
+              <div className="st-category-items">{menus.map((menu) => {
+                const qty = salesQty[menu.id] || 0;
+                return <article key={menu.id} className="st-menu-row">
+                  <div className="st-menu-info">
+                    <span className={`st-icon-box st-icon-40 st-tone-${isDrink(category) ? 'teal' : 'orange'}`}><img src={itemIcon(category)} alt="" width={18} height={18} /></span>
+                    <div className="st-menu-text"><h3>{menu.name}</h3><p>{currency(menu.price)}</p></div>
+                  </div>
+                  <div className="st-menu-control">
+                    <div className="st-stepper">
+                      <button type="button" className="st-stepper-btn st-stepper-minus" aria-label={`Kurangi ${menu.name}`} disabled={qty === 0} onClick={() => setMenuQty(menu.id, qty - 1)}><img src={minusIcon} alt="" width={16} height={16} /></button>
+                      <input className={`st-stepper-qty${qty > 0 ? ' is-active' : ''}`} type="number" inputMode="numeric" min="0" step="1" value={qty} aria-label={`Jumlah ${menu.name}`} onFocus={(event) => event.currentTarget.select()} onKeyDown={(event) => { if (['.', ',', 'e', 'E', '-', '+'].includes(event.key)) event.preventDefault(); }} onChange={(event) => setMenuQty(menu.id, Number(event.target.value))} />
+                      <button type="button" className="st-stepper-btn st-stepper-plus" aria-label={`Tambah ${menu.name}`} onClick={() => setMenuQty(menu.id, qty + 1)}><img src={plusIcon} alt="" width={16} height={16} /></button>
+                    </div>
+                    <span className={`st-menu-total${qty > 0 ? ' is-active' : ''}`}>Total {currency(qty * menu.price)}</span>
+                  </div>
+                </article>;
+              })}</div>
+            </section>) : <EntryEmpty query={query} pending={pendingSales} />}
+          </div>
+        </section>
+
+        <section className="st-glass st-report" aria-label="Laporan barang terjual">
+          <div className="st-report-head">
+            <div><h2>Report Terjual Hari Ini</h2><p>Rekap otomatis barang terjual</p></div>
+            <span className="st-pcs-pill">{totals.qty} Pcs</span>
+          </div>
+          <div className="st-report-list">
+            {soldMenus.length === 0 && <p className="st-report-empty">Belum ada menu terjual.</p>}
+            {soldMenus.map((menu) => <div key={menu.id} className="st-report-row">
+              <div><div className="st-report-name">{menu.name}</div><div className="st-report-detail">{salesQty[menu.id]} pcs × {currency(menu.price)}</div></div>
+              <div className="st-report-name">{currency((salesQty[menu.id] || 0) * menu.price)}</div>
+            </div>)}
+          </div>
+          <div className="st-report-footer">
+            <div className="st-total-box"><span>Total Pendapatan Hari Ini</span><strong>{currency(totals.sales)}</strong></div>
+            <label className="st-note-field">
+              <span className="sr-only">Catatan shift</span>
+              <textarea id="shift-note" className="st-notes" rows={2} maxLength={500} value={note} aria-required={noteRequired} aria-describedby="shift-note-help" onChange={(event) => { setNote(event.target.value); markDirty(); }} placeholder="Tambahkan catatan penjualan (contoh: selisih kas, promo, atau stok habis)..." />
+              <small id="shift-note-help" className={noteRequired ? 'is-required' : ''}>{noteRequired ? 'Wajib diisi karena belum ada penjualan. Jelaskan kondisinya.' : 'Catatan shift (opsional).'}</small>
+            </label>
+            {actions}
+            <small id="submit-hint" className="st-submit-hint">{stateLabel} · {submitHint}</small>
+          </div>
+        </section>
+      </div>
+    </> : <section className="st-glass st-menu-section staff-inventory">
+      <InventoryChecklist lines={inventory} readOnly={readOnly} categories={master.inventoryItems} filters={inventoryFilters} onFiltersChange={setInventoryFilters} onChange={changeInventoryOutgoing} />
+      <div className="st-report-footer">
+        {actions}
+        <small id="submit-hint" className="st-submit-hint">{stateLabel} · {submitHint}</small>
+      </div>
+    </section>}
   </div>;
 }
 

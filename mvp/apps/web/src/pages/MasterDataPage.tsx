@@ -2,7 +2,7 @@ import { Ban, Clock3, Coffee, KeyRound, Package, Pencil, Plus, RotateCcw, Save, 
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { api } from '../api';
 import { useAuth } from '../auth';
-import { ErrorState, LoadingState, PageHeader, currency, shiftLabel } from '../components/Ui';
+import { ErrorState, LoadingState, currency, shiftLabel } from '../components/Ui';
 import { blockInvalidQuantityKey, normalizeQuantity, quantityInputMode, quantityStep } from '../quantity';
 import type { InventoryItem, MenuItem, Role, Shift, User } from '../types';
 
@@ -44,12 +44,16 @@ export function MasterDataPage() {
   };
   const saved = async () => { await load(); };
 
-  return <div className="page-wrap">
-    <PageHeader eyebrow="Pusat data operasional" title="Master data" description="Cari dan perbarui sumber data form laporan. Snapshot laporan lama tetap tidak berubah." />
-    <div className="master-tabs">{tabs.map((item) => { const Icon = item.icon; return <button type="button" key={item.id} className={tab === item.id ? 'active' : ''} aria-pressed={tab === item.id} onClick={() => selectTab(item.id)}><Icon size={17} />{item.label}</button>; })}</div>
+  return <div className="st-main st-main--shift master-page">
+    <div className="st-title st-title--shift">
+      <div className="st-eyebrow">Pusat data operasional</div>
+      <h1>Master data</h1>
+      <p>Cari dan perbarui sumber data form laporan. Snapshot laporan lama tetap tidak berubah.</p>
+    </div>
+    <div className="st-tabs st-tabs--fixed" role="group" aria-label="Kategori master data">{tabs.map((item) => <button type="button" key={item.id} className={tab === item.id ? 'is-on' : ''} aria-pressed={tab === item.id} onClick={() => selectTab(item.id)}>{item.label}</button>)}</div>
     <div className="master-layout">
       <section className="panel master-list-panel">
-        <div className="section-heading"><div><span className="context-label">{tabs.find((item) => item.id === tab)?.label}</span><h2>{visibleList.length} dari {list.length} data</h2></div>{tab !== 'shifts' && <button className="button button-secondary" onClick={() => revealForm(null)}><Plus size={16} /> Data baru</button>}</div>
+        <div className="section-heading"><div><span className="context-label">{tabs.find((item) => item.id === tab)?.label}</span><h2>{visibleList.length} dari {list.length} data</h2></div>{tab !== 'shifts' && <button className="st-master-add" onClick={() => revealForm(null)}><Plus size={14} /> Data baru</button>}</div>
         <div className="master-list-controls"><label className="master-search"><Search size={17} /><span className="sr-only">Cari master data</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`Cari ${tabs.find((item) => item.id === tab)?.label.toLowerCase()}…`} /></label>{tab !== 'shifts' && <label className="master-status-filter"><span className="sr-only">Filter status</span><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as StatusFilter)}><option value="all">Semua status</option><option value="active">Aktif</option><option value="inactive">Nonaktif</option></select></label>}</div>
         {tab === 'menus' && <MenuList items={visibleList as MenuItem[]} selectedId={selectedId} onEdit={revealForm} />}
         {tab === 'inventory' && <InventoryList items={visibleList as InventoryItem[]} selectedId={selectedId} onEdit={revealForm} />}
@@ -69,10 +73,10 @@ export function MasterDataPage() {
 }
 
 function MenuList({ items, selectedId, onEdit }: { items: MenuItem[]; selectedId: number | null; onEdit: (id: number) => void }) {
-  return <div className="master-list">{items.map((item) => <button type="button" key={item.id} className={selectedId === item.id ? 'selected' : ''} aria-pressed={selectedId === item.id} onClick={() => onEdit(item.id)}><span className="master-icon"><Coffee size={17} /></span><span><strong>{item.name}</strong><small>{item.code} · {item.category} · {currency(item.price)}</small></span><State active={item.isActive} /><Pencil size={15} /></button>)}</div>;
+  return <div className="master-list">{items.map((item) => <button type="button" key={item.id} className={selectedId === item.id ? 'selected' : ''} aria-pressed={selectedId === item.id} onClick={() => onEdit(item.id)}><span className="master-icon"><Coffee size={17} /></span><span><strong>{item.name}</strong><small>{item.category} · {currency(item.price)}</small></span><State active={item.isActive} /><Pencil size={15} /></button>)}</div>;
 }
 function InventoryList({ items, selectedId, onEdit }: { items: InventoryItem[]; selectedId: number | null; onEdit: (id: number) => void }) {
-  return <div className="master-list">{items.map((item) => <button type="button" key={item.id} className={selectedId === item.id ? 'selected' : ''} aria-pressed={selectedId === item.id} onClick={() => onEdit(item.id)}><span className="master-icon"><Package size={17} /></span><span><strong>{item.name}</strong><small>{item.code} · {item.unit} · minimum {item.minimumStock}</small></span><State active={item.isActive} /><Pencil size={15} /></button>)}</div>;
+  return <div className="master-list">{items.map((item) => <button type="button" key={item.id} className={selectedId === item.id ? 'selected' : ''} aria-pressed={selectedId === item.id} onClick={() => onEdit(item.id)}><span className="master-icon"><Package size={17} /></span><span><strong>{item.name}</strong><small>{item.unit} · minimum {item.minimumStock}</small></span><State active={item.isActive} /><Pencil size={15} /></button>)}</div>;
 }
 function UserList({ items, selectedId, onEdit }: { items: MasterUser[]; selectedId: number | null; onEdit: (id: number) => void }) {
   return <div className="master-list">{items.map((item) => <button type="button" key={item.id} className={selectedId === item.id ? 'selected' : ''} aria-pressed={selectedId === item.id} onClick={() => onEdit(item.id)}><span className="master-icon"><Users size={17} /></span><span><strong>{item.fullName}</strong><small>{item.email} · {item.role}</small></span><State active={item.isActive} /><Pencil size={15} /></button>)}</div>;

@@ -1,6 +1,6 @@
-import { AlertTriangle, ArrowRight, CheckCircle2, Clock3, RefreshCw } from 'lucide-react';
+import { AlertTriangle, ArrowRight, CheckCircle2, Clock3, FileText, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import { ErrorState, LoadingState, StatusBadge, formatDate, formatShiftDate, formatTime, isAutoSubmitted, shiftLabel } from '../components/Ui';
@@ -14,11 +14,26 @@ const ONE_DAY = 86_400_000;
 export function StaffDashboard() {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
   const [data, setData] = useState<StaffData | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const load = useCallback(() => api<StaffData>('/dashboard/staff').then((value) => { setData(value); setError(''); }).catch((reason) => setError(`${reason.message} Tekan Muat ulang untuk mencoba lagi.`)), []);
   useEffect(() => { document.title = 'Shift saya | Mood Station'; void load(); }, [load]);
+  const go = params.get('go');
+  // Menu "Penjualan"/"Inventori": langsung buka laporan shift yang sedang dikerjakan.
+  useEffect(() => {
+    if (!go || !data) return;
+    const target = data.availableShifts.find((item) => item.report && item.report.submittedBy === user?.id && ['DRAFT', 'REOPENED'].includes(item.report.status) && item.access.canEdit)
+      ?? data.availableShifts.find((item) => item.access.isCurrentShift && item.report?.submittedBy === user?.id)
+      ?? data.availableShifts.find((item) => item.access.isCurrentShift && !item.report && item.access.canCreate);
+    const suffix = go === 'inventory' ? '?tab=inventory' : '';
+    if (!target) { setParams({}, { replace: true }); setError('Belum ada shift yang dapat diisi sekarang.'); return; }
+    if (target.report) { navigate(`/reports/${target.report.id}${suffix}`, { replace: true }); return; }
+    api<{ report: ShiftReport }>('/shift-reports', { method: 'POST', body: JSON.stringify({ shiftId: target.id, operationalDate: target.access.operationalDate }) })
+      .then((result) => navigate(`/reports/${result.report.id}${suffix}`, { replace: true }))
+      .catch((reason) => { setParams({}, { replace: true }); setError(reason instanceof Error ? reason.message : 'Laporan belum dapat dibuka.'); });
+  }, [go, data, user?.id, navigate, setParams]);
   if (!data) return error ? <ErrorState message={error} onRetry={() => void load()} /> : <LoadingState label="Menyiapkan shift…" />;
 
   // Laporan milik staff ini yang belum selesai selalu didahulukan.
@@ -30,7 +45,7 @@ export function StaffDashboard() {
     ?? data.availableShifts[0];
   const otherShifts = data.availableShifts.filter((item) => item.id !== focus?.id);
   const otherCanStart = otherShifts.some((item) => !item.report && item.access.canCreate);
-  const corrections = data.recentReports.filter((report) => report.status === 'REOPENED' && report.id !== focus?.report?.id);
+  const drafts = data.recentReports.filter((report) => ['DRAFT', 'REOPENED'].includes(report.status));
   const autoSubmitted = data.recentReports.filter((report) => isAutoSubmitted(report) && Date.parse(data.serverNow) - Date.parse(report.access.endsAt) < ONE_DAY);
   const otherOwner = Boolean(focus?.report && focus.report.submittedBy !== user?.id);
   const recorded = focus?.report?.status === 'RECORDED';
@@ -65,8 +80,26 @@ export function StaffDashboard() {
         <Link to={`/reports/${report.id}`} aria-label={`Lihat laporan ${shiftLabel(report.shift.name)} ${formatShiftDate(report.operationalDate, report.shift)}`}>Lihat <ArrowRight size={16} /></Link>
       </div>)}</div>
     </section>}
-    {corrections.length > 0 && <section className="staff-corrections panel"><h2>Laporan perlu diperbaiki</h2>{corrections.map((report) => <Link key={report.id} to={`/reports/${report.id}`}>{shiftLabel(report.shift.name)} · {formatShiftDate(report.operationalDate, report.shift)}<ArrowRight size={17} /></Link>)}</section>}
+    {drafts.length > 0 && <section className="staff-drafts" aria-labelledby="staff-drafts-title">
+      <div className="st-dr-head"><div><h2 id="staff-drafts-title">Daftar Draf Tersimpan</h2><p>Lanjutkan laporan yang belum dikirim atau perlu diperbaiki.</p></div><span className="st-dr-count">{drafts.length} Draf</span></div>
+      <div className="st-dr-list">{drafts.map((report) => <article className="st-dr-card" key={report.id}>
+        <div className="st-dr-top">
+          <div className="st-dr-main">
+            <span className="st-dr-ico is-mint"><FileText size={18} /></span>
+            <div className="st-dr-text">
+              <div className="st-dr-tags"><b>{report.reportNo}</b><span>{report.submittedByName}</span></div>
+              <h3>{shiftLabel(report.shift.name)} · {formatShiftDate(report.operationalDate, report.shift)}</h3>
+              <p>{report.totals.totalQty} item terjual</p>
+            </div>
+          </div>
+          <span className="st-dr-badge">{report.status === 'REOPENED' ? 'Perbaiki' : 'Draf'}</span>
+        </div>
+        {report.shiftNote && <p className="st-dr-note">{report.shiftNote}</p>}
+        <div className="st-dr-actions"><span />
+          <Link className="st-dr-send" to={`/reports/${report.id}`}><ArrowRight size={14} />Lanjutkan</Link>
+        </div>
+      </article>)}</div>
+    </section>}
     <details key={String(otherCanStart)} className="simple-disclosure shift-schedule" open={otherCanStart}><summary>Lihat jadwal shift lainnya</summary><div className="simple-shift-list">{otherShifts.map((item) => <div className="simple-shift-row" key={item.id}><div><strong>{shiftLabel(item.name)}</strong><small>{item.startTime}–{item.endTime} WIB</small></div><span>{item.report ? <StatusBadge status={item.report.status} /> : item.access.state === 'UPCOMING' ? 'Belum dimulai' : item.access.canCreate ? 'Bisa diisi' : 'Sudah ditutup'}</span>{item.report?.submittedBy === user?.id || (!item.report && item.access.canCreate) ? <button type="button" className="text-button" disabled={busy} onClick={() => void openShift(item)}>Buka <ArrowRight size={16} /></button> : null}</div>)}</div></details>
-    <Link className="dashboard-history-link" to="/reports">Lihat riwayat laporan saya <ArrowRight size={18} /></Link>
   </div>;
 }

@@ -2,7 +2,9 @@ import { ArrowRight, CheckCircle2, ShieldCheck } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth';
-import { ThemeControl } from '../components/ThemeControl';
+import '@fontsource-variable/plus-jakarta-sans';
+import '../sales-today.css';
+import '../glass.css';
 
 const LAST_EMAIL_KEY = 'moodstation.lastEmail';
 
@@ -27,7 +29,7 @@ export function LoginPage() {
     } finally { setLoading(false); }
   };
 
-  return <main className="login-page">
+  return <main className="login-page st-page glass-app">
     <section className="login-story">
       <div className="login-brand"><img src="/brand/mood-station-logo.png" alt="Mood Station Cafe" /><b>Mood Station Cafe</b></div>
       <div className="story-content">
@@ -44,7 +46,6 @@ export function LoginPage() {
     </section>
     <section className="login-panel">
       <form className="login-card" onSubmit={submit}>
-        <div className="login-theme-row"><span>Tema tampilan</span><ThemeControl /></div>
         <div className="login-card-title"><img className="login-card-logo" src="/brand/mood-station-logo.png" alt="" /><div><span className="context-label">Selamat datang</span><h1>Masuk ke laporan shift</h1></div></div>
         <p>Gunakan akun yang dibuat oleh manajemen.</p>
         {error && <div className="alert alert-error" role="alert">{error}</div>}
