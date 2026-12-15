@@ -1,9 +1,9 @@
 export type Role = 'STAFF' | 'MANAGEMENT';
 export type ReportStatus = 'DRAFT' | 'SUBMITTED' | 'RECORDED' | 'REOPENED' | 'CANCELLED';
-export type ShiftAccessState = 'ACTIVE' | 'GRACE' | 'LATE' | 'UPCOMING' | 'EXPIRED';
+export type ShiftAccessState = 'ACTIVE' | 'LATE' | 'UPCOMING' | 'EXPIRED';
 
 export interface User { id: number; fullName: string; email: string; role: Role; mustChangePassword: boolean }
-export interface Shift { id: number; code: string; name: string; startTime: string; endTime: string; crossesMidnight: boolean; deadlineMinutes: number; isActive: boolean }
+export interface Shift { id: number; code: string; name: string; startTime: string; endTime: string; crossesMidnight: boolean; isActive: boolean }
 export interface MenuItem { id: number; code: string; name: string; category: string; price: number; commissionPerUnit: number; isActive: boolean }
 export interface InventoryItem { id: number; code: string; name: string; category: string; unit: string; minimumStock: number; varianceTolerance: number; isActive: boolean }
 export interface SalesLine { menuItemId: number; menuNameSnapshot: string; qtySold: number; unitPriceSnapshot: number; commissionSnapshot: number; lineSalesTotal: number; lineCommissionTotal: number; note?: string }
@@ -12,7 +12,7 @@ export interface ReportFlag { id: number; type: string; severity: 'INFO' | 'WARN
 export interface ShiftAccess {
   shiftId: number; operationalDate: string; state: ShiftAccessState;
   canCreate: boolean; canEdit: boolean; canSubmit: boolean; isCurrentShift: boolean; isLate: boolean; serverNow: string;
-  startsAt: string; endsAt: string; submitOpensAt: string; closesAt: string; lateUntil: string; message: string;
+  startsAt: string; endsAt: string; submitOpensAt: string; lateUntil: string; message: string;
 }
 export interface ShiftReport {
   id: number; reportNo: string; operationalDate: string; shiftId: number; submittedBy: number;

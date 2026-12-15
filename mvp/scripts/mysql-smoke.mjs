@@ -55,7 +55,7 @@ const date = at(`${['2030-01-01', ...existing].sort().at(-1)}T12:00:00Z`, 3 * 14
 const shift = master.shifts.find((item) => item.id === Math.max(...master.shifts.map((entry) => entry.id)));
 const probe = (await call('/shift-reports', { token: staff, method: 'POST', now: `${date}T${shift.startTime}:00+07:00`, body: { shiftId: shift.id, operationalDate: date } })).report;
 const onTime = at(probe.access.submitOpensAt, 5);
-const late = at(probe.access.closesAt, 90);
+const late = at(probe.access.endsAt, 90);
 const menuId = master.menus.find((menu) => menu.isActive).id;
 
 // 1. Pembelian harus ikut terhitung pada stok awal draft berikutnya.
@@ -100,7 +100,7 @@ assert.ok(before >= 2, 'Stok uji tidak cukup.');
 // DATETIME MySQL berpresisi detik; beri jeda agar urutan waktu laporan dan pergerakan stok jelas.
 await new Promise((resolve) => setTimeout(resolve, 1100));
 const closing = (await call('/shift-reports', { token: staff, method: 'POST', now: `${previousDate}T${shift.startTime}:00+07:00`, body: { shiftId: shift.id, operationalDate: previousDate } })).report;
-const lateNow = at(closing.access.closesAt, 30);
+const lateNow = at(closing.access.endsAt, 30);
 await call(`/shift-reports/${closing.id}`, { token: staff, method: 'PUT', now: lateNow, body: { sales: [], inventory: lines(closing, { [item.inventoryItemId]: 2 }), shiftNote: 'Smoke test stok terlambat.' } });
 await call(`/shift-reports/${closing.id}/submit`, { token: staff, method: 'POST', now: lateNow, body: { lateReason: 'Smoke test stok terlambat.' } });
 assert.equal(await stock(), before - 2);

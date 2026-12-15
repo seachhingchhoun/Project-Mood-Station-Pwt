@@ -39,7 +39,7 @@ Password sementara ditampilkan satu kali di terminal, di-hash dengan bcrypt cost
 Database menjaga constraint struktural, tetapi backend tetap bertanggung jawab atas:
 
 - menentukan tanggal operasional dari shift;
-- membatasi pembuatan laporan pada shift aktif, masa tenggang, atau masa terlambat 24 jam;
+- membatasi pembuatan laporan pada shift aktif atau masa terlambat 24 jam;
 - memastikan hanya `submitted_by` yang mengubah draft/reopened report; Management dapat mengalihkannya ke staff lain;
 - memvalidasi kelengkapan sales dan inventory sebelum submit;
 - membuat dan menyelesaikan flag;
@@ -49,7 +49,7 @@ Database menjaga constraint struktural, tetapi backend tetap bertanggung jawab a
 
 ## Nilai konfigurasi awal
 
-Jam shift, jendela submit 30 menit sebelum selesai, masa tenggang 60 menit, pengiriman terlambat 24 jam, komisi Rp500, dan toleransi variance adalah nilai awal yang dapat diubah setelah konfirmasi mitra.
+Jam shift, jendela submit 30 menit sebelum selesai, pengiriman terlambat 24 jam, komisi Rp500, dan toleransi variance adalah nilai awal yang dapat diubah setelah konfirmasi mitra.
 
 ## Mode runtime
 

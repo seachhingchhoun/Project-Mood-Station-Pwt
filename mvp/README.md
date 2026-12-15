@@ -7,7 +7,7 @@ Vertical slice aplikasi laporan penjualan dan inventory akhir shift Mood Station
 - login untuk role `STAFF` dan `MANAGEMENT` tanpa self-registration;
 - dashboard Staff berfokus pada satu tugas shift, dengan jadwal lain dan riwayat sebagai rincian;
 - deteksi shift otomatis berdasarkan waktu server Asia/Jakarta;
-- draft dapat diisi saat shift aktif atau masa tenggang 60 menit, lalu masih bisa dikirim terlambat selama 24 jam dengan alasan wajib;
+- draft dapat diisi saat shift aktif, lalu masih bisa dikirim terlambat selama 24 jam dengan alasan wajib;
 - submit dibuka 30 menit sebelum shift selesai;
 - staff pertama yang membuka laporan menjadi satu-satunya `submitted_by`;
 - qty penjualan wajib bilangan bulat pada UI, API, domain, dan database;
@@ -65,9 +65,9 @@ Akun di atas hanya untuk validasi lokal dan tidak boleh digunakan pada produksi.
 - Limited Hour: Shift 1 00.00–04.00 dan Shift 2 04.00–08.00.
 - Shift Pagi dan Malam tumpang tindih pukul 16.00–17.00. Keduanya dapat diisi pada jam itu, dan stok awal draft mengikuti stok sistem terbaru sampai laporan dikirim.
 - Shift malam menggunakan tanggal saat shift dimulai sebagai tanggal operasional.
-- Draft dapat diisi selama shift aktif dan 60 menit setelah shift berakhir.
-- Submit tersedia sejak 30 menit sebelum shift berakhir hingga masa tenggang selesai.
-- Setelah masa tenggang, laporan masih dapat diisi dan dikirim selama 24 jam lewat daftar "Laporan terlewat". Alasan minimal 10 karakter wajib diisi dan laporan ditandai `LATE_SUBMISSION`.
+- Draft dapat diisi selama shift aktif.
+- Submit tersedia sejak 30 menit sebelum shift berakhir sampai jam selesai shift. Tidak ada masa tenggang.
+- Setelah shift berakhir, laporan masih dapat diisi dan dikirim selama 24 jam lewat daftar "Laporan terlewat". Alasan minimal 10 karakter wajib diisi dan laporan ditandai `LATE_SUBMISSION`.
 - Setelah 24 jam tersebut laporan terkunci.
 - Catatan shift wajib diisi apabila tidak ada penjualan.
 - Satu kombinasi tanggal operasional dan shift hanya memiliki satu laporan.

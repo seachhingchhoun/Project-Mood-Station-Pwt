@@ -80,6 +80,17 @@ describe('Laporan shift', () => {
     cy.get('.recorded-flags').should('contain.text', 'terlambat');
   });
 
+  it('FE-51 [Positif] Lima menit setelah shift Pagi berakhir, laporannya pindah ke daftar terlewat', () => {
+    const demoNow = randomDemoNow();
+    cy.useDemoTime(demoNow);
+    cy.loginBySession('staff');
+    cy.get('.shift-task').should('contain.text', 'Shift Pagi').and('contain.text', 'Kirim sebelum 17.00 WIB');
+    cy.useDemoTime(atTime(demoNow, '17:05'));
+    cy.visit('/');
+    cy.get('.shift-task').should('contain.text', 'Shift Malam');
+    cy.get('.missed-reports').find('[aria-label^="Isi terlambat Full Time - Shift Pagi"]').should('exist');
+  });
+
   it('FE-22 [Negatif] Laporan terlambat tanpa alasan yang cukup tidak dikirim', () => {
     const demoNow = randomDemoLate();
     openDraft(atTime(demoNow, '16:45')).then((report) => {

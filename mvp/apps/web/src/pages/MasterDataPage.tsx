@@ -78,7 +78,7 @@ function UserList({ items, selectedId, onEdit }: { items: MasterUser[]; selected
   return <div className="master-list">{items.map((item) => <button type="button" key={item.id} className={selectedId === item.id ? 'selected' : ''} aria-pressed={selectedId === item.id} onClick={() => onEdit(item.id)}><span className="master-icon"><Users size={17} /></span><span><strong>{item.fullName}</strong><small>{item.email} · {item.role}</small></span><State active={item.isActive} /><Pencil size={15} /></button>)}</div>;
 }
 function ShiftList({ items, onEdit }: { items: Shift[]; onEdit: (id: number) => void }) {
-  return <div className="master-list">{items.map((item) => <button key={item.id} onClick={() => onEdit(item.id)}><span className="master-icon"><Clock3 size={17} /></span><span><strong>{shiftLabel(item.name)}</strong><small>{item.startTime}–{item.endTime} · grace {item.deadlineMinutes} menit</small></span><span className="status status-recorded">Aktif</span><Pencil size={15} /></button>)}</div>;
+  return <div className="master-list">{items.map((item) => <button key={item.id} onClick={() => onEdit(item.id)}><span className="master-icon"><Clock3 size={17} /></span><span><strong>{shiftLabel(item.name)}</strong><small>{item.startTime}–{item.endTime}</small></span><span className="status status-recorded">Aktif</span><Pencil size={15} /></button>)}</div>;
 }
 
 function MenuForm({ value, onSaved }: { value?: MenuItem; onSaved: () => Promise<void> }) {
@@ -139,12 +139,11 @@ function ResetPassword({ account, onSaved }: { account: MasterUser; onSaved: () 
 }
 
 function ShiftForm({ value, onSaved }: { value: Shift; onSaved: () => Promise<void> }) {
-  const [form, setForm] = useState({ name: value.name, startTime: value.startTime, endTime: value.endTime, crossesMidnight: value.crossesMidnight, deadlineMinutes: value.deadlineMinutes });
+  const [form, setForm] = useState({ name: value.name, startTime: value.startTime, endTime: value.endTime, crossesMidnight: value.crossesMidnight });
   return <MasterForm title={`Edit ${shiftLabel(value.name)}`} onSubmit={async () => { await save(`/master/shifts/${value.id}`, 'PUT', form); await onSaved(); }}>
     <Field label="Nama shift"><input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
     <Field label="Jam mulai"><input required type="time" value={form.startTime} onChange={(e) => setForm({ ...form, startTime: e.target.value })} /></Field>
     <Field label="Jam selesai"><input required type="time" value={form.endTime} onChange={(e) => setForm({ ...form, endTime: e.target.value })} /></Field>
-    <Field label="Grace period (menit)"><input required type="number" min="0" max="1440" step="1" value={form.deadlineMinutes} onChange={(e) => setForm({ ...form, deadlineMinutes: Number(e.target.value) })} /></Field>
     <label className="toggle-field"><input type="checkbox" checked={form.crossesMidnight} onChange={(e) => setForm({ ...form, crossesMidnight: e.target.checked })} /><span>Melewati tengah malam</span></label>
   </MasterForm>;
 }

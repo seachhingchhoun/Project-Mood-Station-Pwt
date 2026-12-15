@@ -8,7 +8,7 @@ import type { AuditLog, BeverageMonthlySales, InventoryItem, InventoryLine, Menu
 export type UserInput = { id?: number; fullName: string; email: string; role: User['role']; isActive: boolean; password?: string };
 export type MenuInput = { id?: number; code: string; name: string; category: string; price: number; commissionPerUnit: number; isActive: boolean };
 export type InventoryItemInput = { id?: number; code: string; name: string; category: string; unit: string; minimumStock: number; varianceTolerance: number; isActive: boolean };
-export type ShiftInput = { id: number; name: string; startTime: string; endTime: string; crossesMidnight: boolean; deadlineMinutes: number };
+export type ShiftInput = { id: number; name: string; startTime: string; endTime: string; crossesMidnight: boolean };
 export type PurchaseInput = { purchaseDate: string; supplierName?: string; note?: string; lines: Array<{ inventoryItemId: number; quantity: number; unitCost: number }> };
 export type BeverageSalesInput = { month: string; qtySold: number; note?: string };
 export type AdjustmentInput = { inventoryItemId: number; quantityDelta: number; reason: string };
@@ -40,10 +40,10 @@ export class DemoStore {
   ];
 
   shifts: Shift[] = [
-    { id: 1, code: 'FULL_PAGI', name: 'Full Time - Shift Pagi', startTime: '08:00', endTime: '17:00', crossesMidnight: false, deadlineMinutes: 60, isActive: true },
-    { id: 2, code: 'FULL_MALAM', name: 'Full Time - Shift Malam', startTime: '16:00', endTime: '00:00', crossesMidnight: true, deadlineMinutes: 60, isActive: true },
-    { id: 3, code: 'LIMITED_1', name: 'Limited Hour - Shift 1', startTime: '00:00', endTime: '04:00', crossesMidnight: false, deadlineMinutes: 60, isActive: true },
-    { id: 4, code: 'LIMITED_2', name: 'Limited Hour - Shift 2', startTime: '04:00', endTime: '08:00', crossesMidnight: false, deadlineMinutes: 60, isActive: true },
+    { id: 1, code: 'FULL_PAGI', name: 'Full Time - Shift Pagi', startTime: '08:00', endTime: '17:00', crossesMidnight: false, isActive: true },
+    { id: 2, code: 'FULL_MALAM', name: 'Full Time - Shift Malam', startTime: '16:00', endTime: '00:00', crossesMidnight: true, isActive: true },
+    { id: 3, code: 'LIMITED_1', name: 'Limited Hour - Shift 1', startTime: '00:00', endTime: '04:00', crossesMidnight: false, isActive: true },
+    { id: 4, code: 'LIMITED_2', name: 'Limited Hour - Shift 2', startTime: '04:00', endTime: '08:00', crossesMidnight: false, isActive: true },
   ];
 
   /** Jadwal yang berlaku sekarang; `shifts` juga memuat jadwal lama untuk laporan historis. */

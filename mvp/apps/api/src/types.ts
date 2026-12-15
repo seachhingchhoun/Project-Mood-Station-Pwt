@@ -20,7 +20,6 @@ export interface Shift {
   crossesMidnight: boolean;
   /** Jadwal lama dinonaktifkan, tetapi tetap disimpan agar laporan lama menampilkan jam aslinya. */
   isActive: boolean;
-  deadlineMinutes: number;
 }
 
 export interface MenuItem {
@@ -88,7 +87,7 @@ export interface ShiftReport {
   submittedBy: number;
   status: ReportStatus;
   shiftNote?: string;
-  /** Terisi hanya bila laporan dikirim setelah masa tenggang. */
+  /** Terisi hanya bila laporan dikirim setelah shift berakhir. */
   lateReason?: string;
   sales: SalesLine[];
   inventory: InventoryLine[];

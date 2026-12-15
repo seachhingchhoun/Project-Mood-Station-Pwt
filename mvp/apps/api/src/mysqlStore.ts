@@ -392,8 +392,8 @@ export class MySqlStore extends DemoStore {
     try {
       await connection.beginTransaction();
       await connection.execute(
-        `UPDATE shifts SET name = ?, start_time = ?, end_time = ?, crosses_midnight = ?, submit_deadline_minutes = ? WHERE id = ?`,
-        [input.name, input.startTime, input.endTime, input.crossesMidnight, input.deadlineMinutes, input.id],
+        `UPDATE shifts SET name = ?, start_time = ?, end_time = ?, crosses_midnight = ? WHERE id = ?`,
+        [input.name, input.startTime, input.endTime, input.crossesMidnight, input.id],
       );
       await this.insertAudit(connection, actorId, 'UPDATE', 'shift', input.id, null, input);
       await connection.commit();
@@ -566,7 +566,7 @@ export class MySqlStore extends DemoStore {
   private async reload() {
     const [[users], [shifts], [menus], [items], [reports], [sales], [inventory], [flags], [purchases], [purchaseLines], [adjustments], [movements], [beverageSales]] = await Promise.all([
       this.pool.query<Row[]>(`SELECT u.id, u.full_name, u.email, u.password_hash, u.is_active, u.must_change_password, r.code AS role FROM users u JOIN roles r ON r.id = u.role_id`),
-      this.pool.query<Row[]>(`SELECT id, code, name, TIME_FORMAT(start_time, '%H:%i') AS start_time, TIME_FORMAT(end_time, '%H:%i') AS end_time, crosses_midnight, submit_deadline_minutes, is_active FROM shifts ORDER BY display_order`),
+      this.pool.query<Row[]>(`SELECT id, code, name, TIME_FORMAT(start_time, '%H:%i') AS start_time, TIME_FORMAT(end_time, '%H:%i') AS end_time, crosses_midnight, is_active FROM shifts ORDER BY display_order`),
       this.pool.query<Row[]>(`SELECT id, code, name, category, current_price, commission_per_unit, is_active FROM menu_items ORDER BY name`),
       this.pool.query<Row[]>(`SELECT id, code, name, category, unit, minimum_stock, variance_tolerance, is_active FROM inventory_items ORDER BY name`),
       this.pool.query<Row[]>(`SELECT * FROM shift_reports ORDER BY operational_date, shift_id`),
@@ -591,7 +591,7 @@ export class MySqlStore extends DemoStore {
     }));
     this.shifts = shifts.map((row) => ({
       id: num(row.id), code: str(row.code), name: str(row.name), startTime: str(row.start_time), endTime: str(row.end_time),
-      crossesMidnight: bool(row.crosses_midnight), deadlineMinutes: num(row.submit_deadline_minutes),
+      crossesMidnight: bool(row.crosses_midnight),
       isActive: bool(row.is_active),
     }));
     this.menus = menus.map((row) => ({

@@ -20,9 +20,8 @@ export function StaffDashboard() {
   useEffect(() => { document.title = 'Shift saya | Mood Station'; void load(); }, [load]);
   if (!data) return error ? <ErrorState message={error} onRetry={() => void load()} /> : <LoadingState label="Menyiapkan shift…" />;
 
-  // During overlapping grace/active windows, unfinished work that this staff owns comes first.
+  // Laporan milik staff ini yang belum selesai selalu didahulukan.
   const focus = data.availableShifts.find((item) => item.report && item.report.submittedBy === user?.id && ['DRAFT', 'REOPENED'].includes(item.report.status) && item.access.canEdit && !item.access.isLate)
-    ?? data.availableShifts.find((item) => item.access.state === 'GRACE' && !item.report)
     // Pagi dan Malam tumpang tindih pukul 16.00–17.00: dahulukan shift sendiri, lalu yang belum punya laporan.
     ?? data.availableShifts.find((item) => item.access.isCurrentShift && item.report?.submittedBy === user?.id)
     ?? data.availableShifts.find((item) => item.access.isCurrentShift && !item.report)
@@ -50,11 +49,11 @@ export function StaffDashboard() {
     <header className="simple-page-heading"><div><h1>Shift saya</h1><p>{focus ? formatShiftDate(focus.access.operationalDate, focus) : formatDate(data.contextOperationalDate)}</p></div><button className="icon-button" type="button" aria-label="Muat ulang status shift" onClick={() => void load()}><RefreshCw size={18} /></button></header>
     {error && <div className="alert alert-error" role="alert">{error}</div>}
     {focus ? <section className="shift-task panel" aria-labelledby="shift-task-title">
-      <div className="shift-task-heading"><h2 id="shift-task-title">{shiftLabel(focus.name)}</h2><span className="shift-task-state">{recorded ? <><CheckCircle2 size={17} /> Sudah dikirim</> : focus.access.state === 'GRACE' ? 'Segera lengkapi' : focus.access.state === 'ACTIVE' ? 'Sedang berlangsung' : focus.access.isLate ? 'Terlewat' : 'Belum dapat diisi'}</span></div>
+      <div className="shift-task-heading"><h2 id="shift-task-title">{shiftLabel(focus.name)}</h2><span className="shift-task-state">{recorded ? <><CheckCircle2 size={17} /> Sudah dikirim</> : focus.access.state === 'ACTIVE' ? 'Sedang berlangsung' : focus.access.isLate ? 'Terlewat' : 'Belum dapat diisi'}</span></div>
       <p className="shift-task-hours"><Clock3 size={18} />{focus.startTime}–{focus.endTime} WIB</p>
       <p>{otherOwner ? `Laporan ditangani ${focus.report?.submittedByName}. Cukup satu perwakilan staff untuk shift ini.` : recorded ? 'Laporan sudah masuk ke rekap manajemen.' : locked ? focus.access.message : 'Isi penjualan dan periksa stok, lalu kirim laporan di akhir shift.'}</p>
       {!locked && <button type="button" className="button button-primary" disabled={busy} onClick={() => void openShift(focus)}>{busy ? 'Membuka…' : recorded ? 'Lihat laporan' : focus.report ? 'Lanjutkan laporan' : 'Mulai laporan'}<ArrowRight size={18} /></button>}
-      {!recorded && !otherOwner && !locked && <small>{focus.access.canSubmit ? focus.access.isLate ? `Bisa dikirim terlambat sampai ${formatDateTime(focus.access.lateUntil)} WIB.` : `Kirim sebelum ${formatTime(focus.access.closesAt)} WIB.` : `Bisa dikirim mulai ${formatTime(focus.access.submitOpensAt)} WIB.`}</small>}
+      {!recorded && !otherOwner && !locked && <small>{focus.access.canSubmit ? focus.access.isLate ? `Bisa dikirim terlambat sampai ${formatDateTime(focus.access.lateUntil)} WIB.` : `Kirim sebelum ${formatTime(focus.access.endsAt)} WIB.` : `Bisa dikirim mulai ${formatTime(focus.access.submitOpensAt)} WIB.`}</small>}
     </section> : <p className="empty-state">Jadwal shift belum tersedia. Hubungi manajemen.</p>}
     {data.missedReports.length > 0 && <section className="missed-reports panel" aria-labelledby="missed-reports-title">
       <h2 id="missed-reports-title"><AlertTriangle size={18} /> Laporan terlewat</h2>

@@ -35,7 +35,7 @@ const inventoryMasterSchema = z.object({
 const timeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Jam harus berformat HH:mm.');
 const shiftMasterSchema = z.object({
   name: z.string().trim().min(2).max(80), startTime: timeSchema, endTime: timeSchema,
-  crossesMidnight: z.boolean(), deadlineMinutes: z.number().int().min(0).max(1440),
+  crossesMidnight: z.boolean(),
 });
 const reopenSchema = z.object({ reason: z.string().trim().min(10).max(500) });
 // Batas 400 karakter karena alasan ikut ditulis ke report_flags.message (VARCHAR 500).

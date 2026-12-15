@@ -283,7 +283,7 @@ export function ShiftReportPage() {
     </header>
 
     {message && <div className={`alert alert-${message.type}`} role={message.type === 'error' ? 'alert' : 'status'} aria-live="polite">{message.type === 'success' ? <CheckCircle2 size={18} /> : <AlertTriangle size={18} />}{message.text}</div>}
-    {report.status === 'DRAFT' && (readOnly || report.access.state === 'GRACE' || report.access.isLate) && <div className={`shift-window-note window-${report.access.state.toLowerCase()}`}><Clock3 size={19} /><div><strong>{shiftWindowTitle(report.access.state)}</strong><span>{report.access.message}</span></div></div>}
+    {report.status === 'DRAFT' && (readOnly || report.access.isLate) && <div className={`shift-window-note window-${report.access.state.toLowerCase()}`}><Clock3 size={19} /><div><strong>{shiftWindowTitle(report.access.state)}</strong><span>{report.access.message}</span></div></div>}
 
     {lateReasonRequired && <section className="late-reason-box"><label htmlFor="late-reason">Alasan terlambat <b className="required-mark">Wajib</b><small id="late-reason-help">Minimal 10 karakter. Management akan melihat alasan ini. Batas akhir {formatDateTime(report.access.lateUntil)} WIB.</small><textarea id="late-reason" aria-describedby="late-reason-help" aria-required="true" maxLength={400} value={lateReason} onChange={(event) => setLateReason(event.target.value)} placeholder="Contoh: internet cafe mati sampai shift berakhir" /></label></section>}
 
@@ -418,7 +418,7 @@ const rebaseLocalDraft = (reportId: number, baseUpdatedAt: string) => {
 /** Jeda menuju pergantian status waktu berikutnya, dihitung dari jam server. */
 const nextAccessChange = (access: ShiftAccess) => {
   const now = Date.parse(access.serverNow);
-  const upcoming = [access.startsAt, access.submitOpensAt, access.endsAt, access.closesAt, access.lateUntil]
+  const upcoming = [access.startsAt, access.submitOpensAt, access.endsAt, access.lateUntil]
     .map((value) => Date.parse(value) - now).filter((delay) => delay >= 0);
   return upcoming.length ? Math.min(...upcoming) + 1000 : null;
 };
@@ -432,4 +432,4 @@ const groupBy = <T,>(items: T[], getKey: (item: T) => string): [string, T[]][] =
 };
 const slug = (value: string) => value.toLocaleLowerCase('id-ID').replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
 const saveStateLabel = (state: SaveState, readOnly: boolean | null | undefined) => readOnly ? 'Mode lihat' : ({ idle: 'Belum ada perubahan', dirty: 'Tersimpan di perangkat', saving: 'Menyimpan ke server…', saved: 'Tersimpan otomatis', error: 'Server belum tersambung' }[state]);
-const shiftWindowTitle = (state: ShiftReport['access']['state']) => ({ ACTIVE: 'Shift sedang aktif', GRACE: 'Masa tenggang input', LATE: 'Laporan terlambat', UPCOMING: 'Shift belum dimulai', EXPIRED: 'Batas input sudah lewat' }[state]);
+const shiftWindowTitle = (state: ShiftReport['access']['state']) => ({ ACTIVE: 'Shift sedang aktif', LATE: 'Laporan terlambat', UPCOMING: 'Shift belum dimulai', EXPIRED: 'Batas input sudah lewat' }[state]);

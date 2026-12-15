@@ -134,7 +134,7 @@ describe('API laporan shift', () => {
       expect(status).to.eq(200);
       const pagi = body.missedReports.find(({ access }) => access.operationalDate === demoDate(demoNow) && access.shiftId === 1);
       expect(pagi.access).to.include({ state: 'LATE', isLate: true });
-      const lateUntil = new Date(atTime(addDays(demoNow, 1), '18:00')).getTime();
+      const lateUntil = new Date(atTime(addDays(demoNow, 1), '17:00')).getTime();
       expect(new Date(pagi.access.lateUntil).getTime()).to.eq(lateUntil);
     });
   });
@@ -165,6 +165,22 @@ describe('API laporan shift', () => {
   it('BE-29 [Negatif] Shift yang lewat lebih dari 24 jam terkunci dengan 422', () => {
     const demoNow = randomDemoLate();
     cy.api({ method: 'POST', path: '/shift-reports', token: staff, demoNow, body: { shiftId: 1, operationalDate: demoDate(addDays(demoNow, -1)) } }).its('status').should('eq', 422);
+  });
+
+  it('BE-60 [Positif] Laporan masih normal sampai menit terakhir shift dan langsung terlambat saat shift berakhir', () => {
+    const demoNow = randomDemoNow();
+    cy.createDraft({ token: staff, demoNow }).then((report) => {
+      const accessAt = (time) => cy.api({ path: `/shift-reports/${report.id}`, token: staff, demoNow: atTime(demoNow, time) }).its('body.report.access');
+      accessAt('16:59').should('include', { state: 'ACTIVE', canSubmit: true, isLate: false });
+      accessAt('17:00').should('include', { state: 'LATE', canSubmit: true, isLate: true });
+      cy.api({ method: 'PUT', path: `/shift-reports/${report.id}`, token: staff, demoNow, body: { sales: [{ menuItemId: 2, qtySold: 1 }], inventory: stockOut(report) } });
+      const submit = (time) => cy.api({ method: 'POST', path: `/shift-reports/${report.id}/submit`, token: staff, demoNow: atTime(demoNow, time) });
+      submit('17:00').its('status').should('eq', 422);
+      submit('16:59').then(({ status, body }) => {
+        expect(status).to.eq(200);
+        expect(body.report.flags.map((flag) => flag.type)).not.to.include('LATE_SUBMISSION');
+      });
+    });
   });
 
   it('BE-30 [Positif] Stok keluar melebihi stok sistem dicatat apa adanya dan ditandai CRITICAL', () => {

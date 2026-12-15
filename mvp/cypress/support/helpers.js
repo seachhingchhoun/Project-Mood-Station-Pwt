@@ -12,7 +12,7 @@ const randomDemo = (time) => {
 export const randomDemoNow = () => randomDemo('16:45');
 /** 10.00 WIB: shift Pagi aktif tetapi belum bisa dikirim. */
 export const randomDemoMorning = () => randomDemo('10:00');
-/** 19.00 WIB: masa tenggang shift Pagi sudah lewat dan hanya bisa dikirim terlambat. */
+/** 19.00 WIB: shift Pagi sudah berakhir dan hanya bisa dikirim terlambat. */
 export const randomDemoLate = () => randomDemo('19:00');
 
 /** 16.45 WIB setelah semua tanggal acak di atas, untuk test yang membutuhkan laporan stok paling baru. */
