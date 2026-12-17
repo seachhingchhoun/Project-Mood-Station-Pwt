@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS shifts (
   start_time TIME NOT NULL,
   end_time TIME NOT NULL,
   crosses_midnight BOOLEAN NOT NULL DEFAULT FALSE,
-  submit_deadline_minutes SMALLINT UNSIGNED NOT NULL DEFAULT 60,
+  submit_deadline_minutes SMALLINT UNSIGNED NOT NULL DEFAULT 0,
   display_order SMALLINT UNSIGNED NOT NULL,
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -662,7 +662,7 @@ FROM (
     sr.id AS shift_report_id,
     ROW_NUMBER() OVER (
       PARTITION BY irl.inventory_item_id
-      ORDER BY sr.operational_date DESC, s.display_order DESC, sr.recorded_at DESC
+      ORDER BY sr.operational_date DESC, s.start_time DESC, sr.recorded_at DESC
     ) AS row_num
   FROM inventory_report_lines irl
   JOIN shift_reports sr ON sr.id = irl.shift_report_id AND sr.status = 'RECORDED'

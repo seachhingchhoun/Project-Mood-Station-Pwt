@@ -3,7 +3,7 @@ import type { Shift } from './types.js';
 const JAKARTA_OFFSET = '+07:00';
 const ONE_MINUTE = 60_000;
 
-export type ShiftAccessState = 'ACTIVE' | 'GRACE' | 'UPCOMING' | 'EXPIRED';
+export type ShiftAccessState = 'ACTIVE' | 'UPCOMING' | 'EXPIRED';
 
 export interface ShiftAccess {
   shiftId: number;
@@ -13,10 +13,10 @@ export interface ShiftAccess {
   canEdit: boolean;
   canSubmit: boolean;
   isCurrentShift: boolean;
+  serverNow: string;
   startsAt: string;
   endsAt: string;
   submitOpensAt: string;
-  closesAt: string;
   message: string;
 }
 
@@ -26,7 +26,6 @@ interface ShiftInterval {
   start: Date;
   end: Date;
   submitOpen: Date;
-  close: Date;
 }
 
 export interface ShiftAccessResult {
@@ -49,9 +48,7 @@ export function buildShiftAccess(
 
   const availability = shifts.map((shift) => {
     const shiftIntervals = intervals.filter((interval) => interval.shift.id === shift.id);
-    const actionable = shiftIntervals.find((interval) =>
-      (now >= interval.start && now < interval.end) || (now >= interval.end && now <= interval.close),
-    );
+    const actionable = shiftIntervals.find((interval) => now >= interval.start && now < interval.end);
     const candidate = actionable
       ?? shiftIntervals.find((interval) => interval.operationalDate === contextOperationalDate)
       ?? buildInterval(shift, contextOperationalDate, submitLeadMinutes);
@@ -64,6 +61,19 @@ export function buildShiftAccess(
     submitLeadMinutes,
     availability,
   };
+}
+
+/** Shift yang berakhir setelah `since` sampai `now`, urut dari yang paling lama berakhir. */
+export function findEndedShifts(shifts: Shift[], since: Date, now: Date) {
+  const ended: Array<{ shiftId: number; operationalDate: string; endsAt: Date }> = [];
+  // Mulai sehari lebih awal karena shift dapat melewati tengah malam.
+  for (let date = addJakartaDays(jakartaDate(since), -1); date <= jakartaDate(now); date = addJakartaDays(date, 1)) {
+    for (const shift of shifts) {
+      const { end } = buildInterval(shift, date, 0);
+      if (end > since && end <= now) ended.push({ shiftId: shift.id, operationalDate: date, endsAt: end });
+    }
+  }
+  return ended.sort((a, b) => a.endsAt.getTime() - b.endsAt.getTime());
 }
 
 export function accessForReport(
@@ -91,36 +101,31 @@ function buildInterval(shift: Shift, operationalDate: string, submitLeadMinutes:
   const endDate = shift.crossesMidnight ? addJakartaDays(operationalDate, 1) : operationalDate;
   const end = jakartaInstant(endDate, shift.endTime);
   const submitOpen = new Date(end.getTime() - submitLeadMinutes * ONE_MINUTE);
-  const close = new Date(end.getTime() + shift.deadlineMinutes * ONE_MINUTE);
-  return { shift, operationalDate, start, end, submitOpen, close };
+  return { shift, operationalDate, start, end, submitOpen };
 }
 
 function accessForInterval(interval: ShiftInterval, now: Date): ShiftAccess {
   const active = now >= interval.start && now < interval.end;
-  const grace = now >= interval.end && now <= interval.close;
   const upcoming = now < interval.start;
-  const state: ShiftAccessState = active ? 'ACTIVE' : grace ? 'GRACE' : upcoming ? 'UPCOMING' : 'EXPIRED';
-  const canSubmit = grace || (active && now >= interval.submitOpen);
-  const canWork = active || grace;
+  const state: ShiftAccessState = active ? 'ACTIVE' : upcoming ? 'UPCOMING' : 'EXPIRED';
+  const canSubmit = active && now >= interval.submitOpen;
 
-  let message = 'Batas input shift ini sudah lewat. Hubungi Management jika perlu koreksi.';
+  let message = 'Shift sudah berakhir dan laporannya dikirim otomatis. Hubungi Management jika perlu koreksi.';
   if (state === 'UPCOMING') message = `Belum dapat diinput. Shift dimulai ${formatJakartaTime(interval.start)} WIB.`;
   if (state === 'ACTIVE' && !canSubmit) message = `Shift sedang berjalan. Draft dapat diisi; submit dibuka ${formatJakartaTime(interval.submitOpen)} WIB.`;
   if (state === 'ACTIVE' && canSubmit) message = `Shift sedang berjalan dan sudah memasuki jendela submit.`;
-  if (state === 'GRACE') message = `Masa tenggang setelah shift berakhir. Tutup input ${formatJakartaTime(interval.close)} WIB.`;
-
   return {
     shiftId: interval.shift.id,
     operationalDate: interval.operationalDate,
     state,
-    canCreate: canWork,
-    canEdit: canWork,
+    canCreate: active,
+    canEdit: active,
     canSubmit,
     isCurrentShift: active,
+    serverNow: now.toISOString(),
     startsAt: interval.start.toISOString(),
     endsAt: interval.end.toISOString(),
     submitOpensAt: interval.submitOpen.toISOString(),
-    closesAt: interval.close.toISOString(),
     message,
   };
 }

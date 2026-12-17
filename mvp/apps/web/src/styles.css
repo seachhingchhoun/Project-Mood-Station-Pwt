@@ -162,7 +162,6 @@ h1, h2, h3 { color: var(--ink); }
 .shift-card { position: relative; overflow: hidden; padding: 18px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
 .shift-card.shift-complete { background: #f7faf7; }
 .shift-card.shift-active { border-color: #67aaa5; }
-.shift-card.shift-grace { border-color: #df9a6d; background: #fffaf6; }
 .shift-card.shift-upcoming, .shift-card.shift-expired { background: #f8f9f8; }
 .shift-number { position: absolute; right: 15px; top: 9px; color: #d9dfdb; font-size: 28px; font-weight: 700; }
 .shift-time { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12px; font-weight: 600; }
@@ -173,7 +172,6 @@ h1, h2, h3 { color: var(--ink); }
 .shift-card-foot button:disabled { color: #7a857f; cursor: not-allowed; }
 .access-badge { min-height: 22px; width: max-content; padding: 3px 8px; display: inline-flex; align-items: center; border-radius: 999px; font-size: 11px; font-weight: 600; }
 .access-active { background: #d9f0ec; color: #075d56; }
-.access-grace { background: var(--orange-soft); color: #863b12; }
 .access-upcoming, .access-expired { background: #e8ebe9; color: #59645e; }
 .operational-date { display: block; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--rule); color: var(--faint); font-size: 11px; }
 .staff-tip { margin-top: 18px; padding: 13px 16px; display: grid; grid-template-columns: 26px 1fr 20px; align-items: center; gap: 11px; border-radius: 10px; background: #f0f6f3; color: var(--green-2); }
@@ -261,7 +259,6 @@ td span { margin-top: 3px; color: var(--muted); font-size: 12px; }
 .alert-error { background: #f7e5e2; color: #7f3028; }
 .alert-success { background: #e3f0e6; color: #275f38; }
 .shift-window-note { margin-bottom: 14px; padding: 11px 13px; display: flex; align-items: center; gap: 10px; border-radius: 8px; background: #eaf5f2; color: var(--green-2); }
-.shift-window-note.window-grace { background: var(--orange-soft); color: #863b12; }
 .shift-window-note.window-upcoming, .shift-window-note.window-expired { background: #eef0ee; color: #59645e; }
 .shift-window-note strong, .shift-window-note span { display: block; }
 .shift-window-note strong { font-size: 12px; }
@@ -347,9 +344,6 @@ input:disabled, textarea:disabled { background: #edf0ee; color: #56615b; }
 .login-card-logo { width: 62px; height: 62px; object-fit: contain; }
 .login-card h1 { margin: 3px 0 0; font-size: 24px; letter-spacing: -.02em; }
 .login-card > p { margin-bottom: 24px; color: var(--muted); font-size: 13px; }
-.account-shortcuts { margin-bottom: 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.account-shortcuts button { min-height: 42px; padding: 0 12px; border: 1px solid var(--control); border-radius: 8px; background: var(--field); color: var(--ink); font-size: 12px; font-weight: 700; }
-.account-shortcuts button.active { border-color: var(--green); background: var(--active); color: var(--green-2); }
 .login-card > label { margin-bottom: 14px; display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
 .login-card input { height: 44px; padding: 0 12px; border: 1px solid var(--control); border-radius: 8px; }
 .login-card .button { height: 44px; margin-top: 6px; }
@@ -463,12 +457,11 @@ input, textarea, select { background: var(--field); color: var(--ink); border-co
 .shift-progress-rail i, .access-upcoming, .access-expired, .status-draft, .status-missing,
 input:disabled, textarea:disabled, .shift-window-note.window-upcoming, .shift-window-note.window-expired { background: var(--raised); color: var(--muted); }
 .shift-progress-rail i.complete { background: var(--green); color: var(--button-primary-ink); }
-.shift-progress-rail i.current, .access-grace, .status-reopened { background: var(--warning-bg); color: var(--warning-ink); }
+.shift-progress-rail i.current, .status-reopened { background: var(--warning-bg); color: var(--warning-ink); }
 .shift-card, .metrics-grid { background: var(--surface-strong); }
 .shift-card.shift-complete { background: var(--surface); }
 .shift-card.shift-active { border-color: var(--turquoise); }
-.shift-card.shift-grace, .inventory-row.has-variance, .recorded-flags, .reopen-box, .stock-cards article.stock-low { background: var(--warning-bg); }
-.shift-card.shift-grace { border-color: var(--orange); }
+.inventory-row.has-variance, .recorded-flags, .reopen-box, .stock-cards article.stock-low { background: var(--warning-bg); }
 .shift-card.shift-upcoming, .shift-card.shift-expired, .bar-track { background: var(--raised); }
 .access-active, .status-recorded, .alert-success, .movement-in { background: var(--positive-bg); color: var(--positive-ink); }
 .status-cancelled, .alert-error, .movement-out { background: var(--negative-bg); color: var(--negative-ink); }

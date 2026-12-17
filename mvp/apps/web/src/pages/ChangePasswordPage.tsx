@@ -2,6 +2,9 @@ import { ArrowRight, KeyRound, LogOut, ShieldCheck } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth';
+import '@fontsource-variable/plus-jakarta-sans';
+import '../sales-today.css';
+import '../glass.css';
 
 export function ChangePasswordPage() {
   const { user, changePassword, logout } = useAuth();
@@ -29,7 +32,7 @@ export function ChangePasswordPage() {
   };
 
   const signOut = () => { logout(); navigate('/login', { replace: true }); };
-  return <main className="password-page">
+  return <main className="password-page st-page glass-app">
     <form className="password-card panel" onSubmit={submit}>
       <div className="password-mark"><KeyRound size={24} /></div>
       <span className="context-label">Keamanan akun</span>

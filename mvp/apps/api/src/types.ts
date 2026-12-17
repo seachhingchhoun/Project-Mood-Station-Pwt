@@ -18,7 +18,8 @@ export interface Shift {
   startTime: string;
   endTime: string;
   crossesMidnight: boolean;
-  deadlineMinutes: number;
+  /** Jadwal lama dinonaktifkan, tetapi tetap disimpan agar laporan lama menampilkan jam aslinya. */
+  isActive: boolean;
 }
 
 export interface MenuItem {
@@ -72,7 +73,7 @@ export interface InventoryLine {
 
 export interface ReportFlag {
   id: number;
-  type: 'LATE_SUBMISSION' | 'INVENTORY_VARIANCE' | 'LOW_STOCK' | 'STOCK_CONTINUITY' | 'UNUSUAL_VALUE';
+  type: 'AUTO_SUBMITTED' | 'LATE_SUBMISSION' | 'INVENTORY_VARIANCE' | 'LOW_STOCK' | 'STOCK_CONTINUITY' | 'UNUSUAL_VALUE';
   severity: 'INFO' | 'WARNING' | 'CRITICAL';
   message: string;
   isResolved: boolean;
@@ -86,6 +87,8 @@ export interface ShiftReport {
   submittedBy: number;
   status: ReportStatus;
   shiftNote?: string;
+  /** Hanya ada pada laporan lama, dari masa ketika laporan terlambat masih bisa dikirim staff. */
+  lateReason?: string;
   sales: SalesLine[];
   inventory: InventoryLine[];
   flags: ReportFlag[];
@@ -124,6 +127,15 @@ export interface StockMovement {
   id: number; inventoryItemId: number; itemName: string; unit: string;
   movementType: 'OPENING_BALANCE' | 'PURCHASE_IN' | 'ADJUSTMENT_IN' | 'ADJUSTMENT_OUT' | 'REVERSAL';
   quantityDelta: number; note?: string; occurredAt: string; recordedBy: number;
+}
+
+/** Total penjualan menu minuman per bulan; diisi manual oleh Management. */
+export interface BeverageMonthlySales {
+  month: string;
+  qtySold: number;
+  note?: string;
+  recordedBy: number;
+  updatedAt: string;
 }
 
 export interface AuditLog {

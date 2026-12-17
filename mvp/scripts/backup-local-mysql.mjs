@@ -11,8 +11,15 @@ if (!process.env.MYSQL_URL) throw new Error('MYSQL_URL tidak ditemukan di .env.'
 
 const url = new URL(process.env.MYSQL_URL);
 const database = url.pathname.replace(/^\//, '');
-const dumpExecutable = 'C:\\Program Files\\MySQL\\MySQL Server 8.4\\bin\\mysqldump.exe';
-if (!fs.existsSync(dumpExecutable)) throw new Error(`mysqldump tidak ditemukan: ${dumpExecutable}`);
+const candidates = [
+  process.env.MYSQLDUMP_PATH,
+  'C:\\Program Files\\MySQL\\MySQL Server 8.4\\bin\\mysqldump.exe',
+  'C:\\xampp\\mysql\\bin\\mysqldump.exe',
+].filter(Boolean);
+const dumpExecutable = candidates.find((candidate) => fs.existsSync(candidate));
+if (!dumpExecutable) throw new Error(`mysqldump tidak ditemukan. Isi MYSQLDUMP_PATH. Lokasi yang diperiksa: ${candidates.join(', ')}`);
+// mysqldump bawaan XAMPP (MariaDB) tidak mengenal opsi GTID milik MySQL.
+const isMariaDb = /mariadb/i.test(spawnSync(dumpExecutable, ['--version'], { encoding: 'utf8', windowsHide: true }).stdout);
 
 const backupDirectory = path.join(projectRoot, 'backups');
 fs.mkdirSync(backupDirectory, { recursive: true });
@@ -27,7 +34,7 @@ try {
   const result = spawnSync(dumpExecutable, [
     `--defaults-extra-file=${defaultsPath}`,
     '--single-transaction', '--routines', '--triggers', '--no-tablespaces',
-    '--set-gtid-purged=OFF', database,
+    ...(isMariaDb ? [] : ['--set-gtid-purged=OFF']), database,
   ], { stdio: ['ignore', output, 'pipe'], encoding: 'utf8', windowsHide: true });
   if (result.status !== 0) throw new Error(`Backup gagal: ${result.stderr || `exit ${result.status}`}`);
 } catch (error) {

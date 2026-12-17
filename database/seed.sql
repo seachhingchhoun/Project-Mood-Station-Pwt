@@ -9,11 +9,6 @@ ON DUPLICATE KEY UPDATE
   description = VALUES(description);
 
 INSERT INTO shifts (
-  code, name, start_time, end_time, crosses_midnight,
-  submit_deadline_minutes, display_order, is_active
-)
-VALUES
-  INSERT INTO shifts (
     code,
     name,
     start_time,
@@ -24,10 +19,10 @@ VALUES
     is_active
 )
 VALUES
-    ('FULL_PAGI', 'Full Time - Pagi', '08:00:00', '17:00:00', FALSE, 60, 1, TRUE),
-    ('FULL_MALAM', 'Full Time - Malam', '16:00:00', '00:00:00', TRUE, 60, 2, TRUE),
-    ('LIMITED_1', 'Limited Hours - Shift 1', '00:00:00', '04:00:00', FALSE, 60, 3, TRUE),
-    ('LIMITED_2', 'Limited Hours - Shift 2', '04:00:00', '08:00:00', FALSE, 60, 4, TRUE)
+    ('FULL_PAGI', 'Full Time - Shift Pagi', '08:00:00', '17:00:00', FALSE, 0, 1, TRUE),
+    ('FULL_MALAM', 'Full Time - Shift Malam', '16:00:00', '00:00:00', TRUE, 0, 2, TRUE),
+    ('LIMITED_1', 'Limited Hour - Shift 1', '00:00:00', '04:00:00', FALSE, 0, 3, TRUE),
+    ('LIMITED_2', 'Limited Hour - Shift 2', '04:00:00', '08:00:00', FALSE, 0, 4, TRUE)
 ON DUPLICATE KEY UPDATE
     name = VALUES(name),
     start_time = VALUES(start_time),
@@ -43,7 +38,7 @@ INSERT INTO system_settings (
 VALUES
   ('default_commission_per_unit', '500.00', 'DECIMAL', 'Default menu commission until partner confirmation.'),
   ('shift_submit_lead_minutes', '30', 'INTEGER', 'Submit opens this many minutes before a shift ends.'),
-  ('submission_deadline_minutes', '60', 'INTEGER', 'Maximum delay after a shift ends before a late flag is raised.'),
+  ('submission_deadline_minutes', '0', 'INTEGER', 'No grace period: a report is late as soon as its shift ends. Not read by the app.'),
   ('operational_date_rule', 'SHIFT_START_DATE', 'STRING', 'Night shift belongs to the date on which it starts.'),
   ('auto_inventory_deduction_from_sales', 'false', 'BOOLEAN', 'MVP does not deduct inventory from menu sales automatically.'),
   ('default_variance_tolerance', '0.000', 'DECIMAL', 'Default per-item inventory variance tolerance.'),

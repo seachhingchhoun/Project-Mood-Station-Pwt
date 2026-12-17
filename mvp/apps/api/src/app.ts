@@ -4,17 +4,19 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import helmet from 'helmet';
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
+import { closeEndedShifts } from './autoSubmit.js';
 import { authenticate, type AuthRequest, requirePasswordChanged, requireRole, signToken } from './auth.js';
 import { sumSales } from './calculations.js';
+import { buildBeverageForecast } from './forecast.js';
 import { accessForReport, buildShiftAccess, resolveRequestTime } from './shiftAccess.js';
 import { store, toJakartaDate } from './dataStore.js';
 import type { ShiftReport } from './types.js';
 
 const loginSchema = z.object({ email: z.email(), password: z.string().min(8) });
-const createReportSchema = z.object({ shiftId: z.number().int().min(1).max(3) });
+const createReportSchema = z.object({ shiftId: z.number().int().positive(), operationalDate: z.iso.date().optional() });
 const salesSchema = z.object({ menuItemId: z.number().int().positive(), qtySold: z.number().int().positive(), note: z.string().max(255).optional() });
 const inventorySchema = z.object({
-  inventoryItemId: z.number().int().positive(), outgoingQty: z.number().nonnegative(),
+  inventoryItemId: z.number().int().positive(), outgoingQty: z.number().nonnegative().max(1_000_000),
 }).strict();
 const updateReportSchema = z.object({
   sales: z.array(salesSchema), inventory: z.array(inventorySchema), shiftNote: z.string().max(500).optional(),
@@ -34,9 +36,13 @@ const inventoryMasterSchema = z.object({
 const timeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Jam harus berformat HH:mm.');
 const shiftMasterSchema = z.object({
   name: z.string().trim().min(2).max(80), startTime: timeSchema, endTime: timeSchema,
-  crossesMidnight: z.boolean(), deadlineMinutes: z.number().int().min(0).max(1440),
+  crossesMidnight: z.boolean(),
 });
-const reopenSchema = z.object({ reason: z.string().trim().min(10).max(500) });
+const reopenSchema = z.object({ reason: z.string().trim().min(10).max(500), assigneeId: z.number().int().positive().optional() });
+const assignSchema = z.object({ assigneeId: z.number().int().positive(), reason: z.string().trim().min(10).max(500) });
+const monthSchema = z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])$/, 'Bulan harus berformat YYYY-MM.');
+const beverageSalesSchema = z.object({ qtySold: z.number().int().nonnegative().max(1_000_000), note: z.string().trim().max(255).optional() }).strict();
+const alphaSchema = z.union([z.literal('auto'), z.string().regex(/^0\.\d+$/).transform(Number).pipe(z.number().min(0.1).max(0.9))]);
 const cancelSchema = z.object({ reason: z.string().trim().min(10).max(500) });
 const changePasswordSchema = z.object({ currentPassword: z.string().min(1), newPassword: z.string().min(10).max(100) })
   .refine((value) => value.currentPassword !== value.newPassword, { message: 'Password baru harus berbeda.', path: ['newPassword'] });
@@ -67,6 +73,12 @@ export function createApp() {
 
   app.use('/api', authenticate);
 
+  // Pengirim otomatis juga berjalan tiap 30 detik; di sini agar setiap permintaan melihat keadaan tepat pada jam berakhirnya shift.
+  app.use('/api', async (request, _response, next) => {
+    await closeEndedShifts(requestTime(request));
+    next();
+  });
+
   app.get('/api/auth/me', (request: AuthRequest, response) => response.json({ user: request.user }));
 
   app.post('/api/auth/change-password', async (request: AuthRequest, response) => {
@@ -79,12 +91,12 @@ export function createApp() {
   app.use('/api', requirePasswordChanged);
 
   app.get('/api/bootstrap', (_request, response) => response.json({
-    shifts: store.shifts, menus: store.menus.filter((item) => item.isActive),
+    shifts: store.activeShifts, menus: store.menus.filter((item) => item.isActive),
     inventoryItems: store.inventoryItems.filter((item) => item.isActive),
   }));
 
   app.get('/api/master', requireRole('MANAGEMENT'), (_request, response) => response.json({
-    users: store.users.map(publicMasterUser), shifts: store.shifts, menus: store.menus, inventoryItems: store.inventoryItems,
+    users: store.users.filter((user) => user.id !== store.systemUserId).map(publicMasterUser), shifts: store.activeShifts, menus: store.menus, inventoryItems: store.inventoryItems,
   }));
 
   app.get('/api/inventory-operations', requireRole('MANAGEMENT'), (_request, response) => response.json({
@@ -110,7 +122,7 @@ export function createApp() {
 
   app.post('/api/master/users', requireRole('MANAGEMENT'), async (request: AuthRequest, response) => {
     const input = userMasterSchema.parse(request.body);
-    const temporaryPassword = input.password || `${randomBytes(12).toString('base64url')}!Aa9`;
+    const temporaryPassword = input.password || generateTemporaryPassword();
     const user = await store.saveUser(request.user!.id, { ...input, password: temporaryPassword });
     response.status(201).json({ user: publicMasterUser(user), temporaryPassword, message: 'Akun berhasil dibuat. Password sementara hanya ditampilkan satu kali.' });
   });
@@ -123,6 +135,33 @@ export function createApp() {
     }
     const user = await store.saveUser(request.user!.id, { ...input, id });
     response.json({ user: publicMasterUser(user), message: 'Akun berhasil diperbarui.' });
+  });
+
+  app.post('/api/master/users/:id/reset-password', requireRole('MANAGEMENT'), async (request: AuthRequest, response) => {
+    const id = Number(request.params.id);
+    if (id === request.user!.id) return response.status(422).json({ message: 'Password akun sendiri tidak dapat direset dari sini. Minta Management lain untuk meresetnya.' });
+    const temporaryPassword = generateTemporaryPassword();
+    const user = await store.resetPassword(request.user!.id, id, temporaryPassword);
+    response.json({ user: publicMasterUser(user), temporaryPassword, message: 'Password berhasil direset. Password sementara hanya ditampilkan satu kali.' });
+  });
+
+  app.get('/api/beverage-forecast', requireRole('MANAGEMENT'), (request, response) => {
+    const alpha = alphaSchema.parse(request.query.alpha ?? 'auto');
+    const entries = [...store.beverageSales].sort((a, b) => b.month.localeCompare(a.month));
+    response.json({ ...buildBeverageForecast(entries, alpha), entries, currentMonth: toJakartaDate(requestTime(request)).slice(0, 7) });
+  });
+
+  app.put('/api/beverage-sales/:month', requireRole('MANAGEMENT'), async (request: AuthRequest, response) => {
+    const month = monthSchema.parse(request.params.month);
+    const input = beverageSalesSchema.parse(request.body);
+    if (month > toJakartaDate(requestTime(request)).slice(0, 7)) return response.status(422).json({ message: 'Data penjualan untuk bulan mendatang belum dapat diisi.' });
+    const { entry, created } = await store.saveBeverageSales(request.user!.id, { month, qtySold: input.qtySold, note: input.note || undefined });
+    response.status(created ? 201 : 200).json({ entry, message: created ? 'Data bulanan berhasil ditambahkan.' : 'Data bulanan berhasil diperbarui.' });
+  });
+
+  app.delete('/api/beverage-sales/:month', requireRole('MANAGEMENT'), async (request: AuthRequest, response) => {
+    await store.deleteBeverageSales(request.user!.id, monthSchema.parse(request.params.month));
+    response.json({ message: 'Data bulanan berhasil dihapus.' });
   });
 
   app.post('/api/master/menus', requireRole('MANAGEMENT'), async (request: AuthRequest, response) => {
@@ -152,9 +191,9 @@ export function createApp() {
 
   app.get('/api/dashboard/staff', requireRole('STAFF'), (request: AuthRequest, response) => {
     const now = requestTime(request);
-    const shiftAccess = buildShiftAccess(store.shifts, now);
+    const shiftAccess = buildShiftAccess(store.activeShifts, now);
     const reports = store.reports.filter((report) => report.submittedBy === request.user!.id)
-      .sort(sortReports).slice(0, 8).map((report) => enrichReport(report, now));
+      .sort(sortReports).filter((report, index) => index < 8 || report.status === 'REOPENED').map((report) => enrichReport(report, now));
     const availableShifts = shiftAccess.availability.map(({ shift, access }) => {
       const report = store.reports.find((candidate) => candidate.operationalDate === access.operationalDate && candidate.shiftId === shift.id && candidate.status !== 'CANCELLED');
       return { ...shift, access, report: report ? enrichReport(report, now) : null };
@@ -166,7 +205,7 @@ export function createApp() {
       contextOperationalDate: shiftAccess.contextOperationalDate,
       submitLeadMinutes: shiftAccess.submitLeadMinutes,
       recordedShiftCount,
-      requiredShiftCount: store.shifts.length,
+      requiredShiftCount: requiredShiftCount(shiftAccess.contextOperationalDate),
       availableShifts,
       recentReports: reports,
     });
@@ -182,10 +221,10 @@ export function createApp() {
     const attentionReports = store.reports.filter((report) => report.status === 'RECORDED' && report.flags.some((flag) => !flag.isResolved)).sort(sortReports);
     const todayShifts = store.shifts.map((shift) => {
       const report = store.reports.find((item) => item.operationalDate === today.operationalDate && item.shiftId === shift.id && item.status !== 'CANCELLED');
-      return { id: shift.id, name: shift.name, report: report ? enrichReport(report) : null };
-    });
+      return { id: shift.id, name: shift.name, isActive: shift.isActive, report: report ? enrichReport(report) : null };
+    }).filter((item) => item.isActive || item.report);
     response.json({ today, todayShifts, flaggedReportCount: attentionReports.length,
-      attentionReports: attentionReports.slice(0, 5).map((report) => ({ id: report.id, operationalDate: report.operationalDate, shiftName: store.shifts.find((shift) => shift.id === report.shiftId)?.name, flagCount: report.flags.filter((flag) => !flag.isResolved).length })),
+      attentionReports: attentionReports.slice(0, 5).map((report) => ({ id: report.id, operationalDate: report.operationalDate, shiftName: store.shifts.find((shift) => shift.id === report.shiftId)?.name, shift: store.shifts.find((shift) => shift.id === report.shiftId), flagCount: report.flags.filter((flag) => !flag.isResolved).length })),
       trend: daily.slice(-7), openFlags, recentReports: [...store.reports].sort(sortReports).slice(0, 6).map((report) => enrichReport(report)) });
   });
 
@@ -206,17 +245,20 @@ export function createApp() {
     response.json({ auditLogs: await store.listAuditLogs(Number(request.query.limit || 100)) });
   });
 
-  app.get('/api/shift-reports', (request: AuthRequest, response) => {
-    const reports = store.reports.filter((report) => request.user!.role === 'MANAGEMENT' || report.submittedBy === request.user!.id);
-    response.json({ reports: reports.sort(sortReports).map((report) => enrichReport(report)) });
+  // Riwayat/daftar laporan hanya untuk Management; staff memakai /api/dashboard/staff dan membuka laporannya sendiri lewat id.
+  app.get('/api/shift-reports', requireRole('MANAGEMENT'), (_request: AuthRequest, response) => {
+    response.json({ reports: [...store.reports].sort(sortReports).map((report) => enrichReport(report)) });
   });
 
   app.post('/api/shift-reports', requireRole('STAFF'), async (request: AuthRequest, response) => {
-    const { shiftId } = createReportSchema.parse(request.body);
+    const { shiftId, operationalDate } = createReportSchema.parse(request.body);
     const now = requestTime(request);
-    const availability = buildShiftAccess(store.shifts, now).availability.find((item) => item.shift.id === shiftId);
-    if (!availability?.access.canCreate) return response.status(422).json({ message: availability?.access.message || 'Shift tidak tersedia.' });
-    const report = await store.createDraft(request.user!.id, shiftId, availability.access.operationalDate);
+    const shiftExists = store.activeShifts.some((shift) => shift.id === shiftId);
+    const access = !shiftExists ? undefined : operationalDate
+      ? accessForReport(store.shifts, shiftId, operationalDate, now)
+      : buildShiftAccess(store.activeShifts, now).availability.find((item) => item.shift.id === shiftId)?.access;
+    if (!access?.canCreate) return response.status(422).json({ message: access?.message || 'Shift tidak tersedia.' });
+    const report = await store.createDraft(request.user!.id, shiftId, access.operationalDate);
     if (report.submittedBy !== request.user!.id) {
       const submitter = store.users.find((candidate) => candidate.id === report.submittedBy);
       return response.status(409).json({ message: `Laporan shift ini sudah diambil oleh ${submitter?.fullName || 'staff lain'}.` });
@@ -256,9 +298,22 @@ export function createApp() {
 
   app.post('/api/shift-reports/:id/reopen', requireRole('MANAGEMENT'), async (request: AuthRequest, response) => {
     const report = findAuthorizedReport(Number(request.params.id), request);
-    const { reason } = reopenSchema.parse(request.body);
-    const reopened = await store.reopenReport(request.user!.id, report.id, reason);
-    response.json({ report: enrichReport(reopened, requestTime(request)), message: 'Laporan dibuka kembali untuk dikoreksi oleh submitted by semula.' });
+    const { reason, assigneeId } = reopenSchema.parse(request.body);
+    const changeOwner = assigneeId !== undefined && assigneeId !== report.submittedBy;
+    if (!changeOwner && report.submittedBy === store.systemUserId) return response.status(422).json({ message: 'Pilih staff yang akan mengisi laporan ini.' });
+    if (changeOwner) store.assertAssignable('REOPENED', report.submittedBy, assigneeId);
+    let reopened = await store.reopenReport(request.user!.id, report.id, reason);
+    if (changeOwner) reopened = await store.assignReport(request.user!.id, report.id, assigneeId, reason);
+    const enriched = enrichReport(reopened, requestTime(request));
+    return response.json({ report: enriched, message: `Laporan dibuka kembali untuk diperbaiki oleh ${enriched.submittedByName}.` });
+  });
+
+  app.post('/api/shift-reports/:id/assign', requireRole('MANAGEMENT'), async (request: AuthRequest, response) => {
+    const report = findAuthorizedReport(Number(request.params.id), request);
+    const { assigneeId, reason } = assignSchema.parse(request.body);
+    const assigned = await store.assignReport(request.user!.id, report.id, assigneeId, reason);
+    const enriched = enrichReport(assigned, requestTime(request));
+    response.json({ report: enriched, message: `Penanggung jawab laporan dialihkan ke ${enriched.submittedByName}.` });
   });
 
   app.post('/api/shift-reports/:id/cancel', requireRole('MANAGEMENT'), async (request: AuthRequest, response) => {
@@ -291,22 +346,32 @@ function enrichReport(report: ShiftReport, now = new Date()) {
   const shift = store.shifts.find((candidate) => candidate.id === report.shiftId);
   const submitter = store.users.find((candidate) => candidate.id === report.submittedBy);
   const access = accessForReport(store.shifts, report.shiftId, report.operationalDate, now);
-  return { ...report, shift, access, submittedByName: submitter?.fullName, totals: sumSales(report.sales) };
+  const needsAssignee = report.submittedBy === store.systemUserId;
+  return { ...report, shift, access, needsAssignee, submittedByName: needsAssignee ? 'Belum ada staff' : submitter?.fullName, totals: sumSales(report.sales) };
 }
 
+const generateTemporaryPassword = () => `${randomBytes(12).toString('base64url')}!Aa9`;
 const requestTime = (request: Request) => resolveRequestTime(request.header('x-demo-now'));
 const publicMasterUser = (user: typeof store.users[number]) => ({
   id: user.id, fullName: user.fullName, email: user.email, role: user.role, isActive: user.isActive, mustChangePassword: user.mustChangePassword,
 });
+
+/** Hari dengan laporan dari jadwal lama dinilai memakai jumlah shift jadwal lama. */
+function requiredShiftCount(date: string) {
+  const retired = store.shifts.filter((shift) => !shift.isActive);
+  const usesOldSchedule = store.reports.some((report) => report.operationalDate === date && report.status !== 'CANCELLED' && retired.some((shift) => shift.id === report.shiftId));
+  return (usesOldSchedule ? retired : store.activeShifts).length;
+}
 
 function buildDailyRecaps() {
   const dates = [...new Set(store.reports.map((report) => report.operationalDate))].sort();
   return dates.map((date) => {
     const reports = store.reports.filter((report) => report.operationalDate === date && report.status === 'RECORDED');
     const totals = reports.map((report) => sumSales(report.sales));
+    const required = requiredShiftCount(date);
     return {
-      operationalDate: date, recordedShiftCount: reports.length, requiredShiftCount: store.shifts.length,
-      isComplete: reports.length === store.shifts.length,
+      operationalDate: date, recordedShiftCount: reports.length, requiredShiftCount: required,
+      isComplete: reports.length >= required,
       totalQtySold: totals.reduce((sum, item) => sum + item.totalQty, 0),
       totalSalesAmount: reports.reduce((sum, report) => sum + report.totalSalesAmount, 0),
       totalCommissionAmount: reports.reduce((sum, report) => sum + report.totalCommissionAmount, 0),
@@ -330,7 +395,7 @@ function buildMonthlyRecaps(daily = buildDailyRecaps()) {
   });
 }
 
-const emptyDaily = (date: string) => ({ operationalDate: date, recordedShiftCount: 0, requiredShiftCount: store.shifts.length, isComplete: false, totalQtySold: 0, totalSalesAmount: 0, totalCommissionAmount: 0, flagCount: 0 });
+const emptyDaily = (date: string) => ({ operationalDate: date, recordedShiftCount: 0, requiredShiftCount: requiredShiftCount(date), isComplete: false, totalQtySold: 0, totalSalesAmount: 0, totalCommissionAmount: 0, flagCount: 0 });
 const emptyMonthly = (reportMonth: string) => ({ reportMonth, operationalDayCount: 0, completeDayCount: 0, totalQtySold: 0, totalSalesAmount: 0, totalCommissionAmount: 0, flagCount: 0, averageDailySales: 0 });
-const sortReports = (a: ShiftReport, b: ShiftReport) => `${b.operationalDate}-${b.shiftId}`.localeCompare(`${a.operationalDate}-${a.shiftId}`);
+const sortReports = (a: ShiftReport, b: ShiftReport) => store.reportOrder(b).localeCompare(store.reportOrder(a));
 

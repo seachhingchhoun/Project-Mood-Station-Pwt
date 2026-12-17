@@ -1,7 +1,8 @@
-import { Ban, Clock3, Coffee, Package, Pencil, Plus, RotateCcw, Save, Search, Users } from 'lucide-react';
+import { Ban, Clock3, Coffee, KeyRound, Package, Pencil, Plus, RotateCcw, Save, Search, Users } from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { api } from '../api';
-import { ErrorState, LoadingState, PageHeader, currency } from '../components/Ui';
+import { useAuth } from '../auth';
+import { ErrorState, LoadingState, currency, shiftLabel } from '../components/Ui';
 import { blockInvalidQuantityKey, normalizeQuantity, quantityInputMode, quantityStep } from '../quantity';
 import type { InventoryItem, MenuItem, Role, Shift, User } from '../types';
 
@@ -22,12 +23,14 @@ export function MasterDataPage() {
   const [tab, setTab] = useState<Tab>('menus');
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [formOpen, setFormOpen] = useState(false);
-  const [query, setQuery] = useState('');
+  const [queries, setQueries] = useState<Record<Tab, string>>({ menus: '', inventory: '', users: '', shifts: '' });
+  const query = queries[tab];
+  const setQuery = (value: string) => setQueries((current) => ({ ...current, [tab]: value }));
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [error, setError] = useState('');
   const load = useCallback(() => api<MasterData>('/master').then(setData).catch((reason) => setError(reason.message)), []);
   useEffect(() => { void load(); }, [load]);
-  useEffect(() => { setSelectedId(null); setFormOpen(tab === 'shifts'); setQuery(''); setStatusFilter('all'); setError(''); }, [tab]);
+  useEffect(() => { setSelectedId(null); setFormOpen(tab === 'shifts'); setStatusFilter('all'); setError(''); }, [tab]);
   if (!data) return error ? <ErrorState message={error} onRetry={() => void load()} /> : <LoadingState label="Memuat master data…" />;
 
   const list = tab === 'menus' ? data.menus : tab === 'inventory' ? data.inventoryItems : tab === 'users' ? data.users : data.shifts;
@@ -41,12 +44,16 @@ export function MasterDataPage() {
   };
   const saved = async () => { await load(); };
 
-  return <div className="page-wrap">
-    <PageHeader eyebrow="Pusat data operasional" title="Master data" description="Cari dan perbarui sumber data form laporan. Snapshot laporan lama tetap tidak berubah." />
-    <div className="master-tabs">{tabs.map((item) => { const Icon = item.icon; return <button type="button" key={item.id} className={tab === item.id ? 'active' : ''} aria-pressed={tab === item.id} onClick={() => selectTab(item.id)}><Icon size={17} />{item.label}</button>; })}</div>
+  return <div className="st-main st-main--shift master-page">
+    <div className="st-title st-title--shift">
+      <div className="st-eyebrow">Pusat data operasional</div>
+      <h1>Master data</h1>
+      <p>Cari dan perbarui sumber data form laporan. Snapshot laporan lama tetap tidak berubah.</p>
+    </div>
+    <div className="st-tabs st-tabs--fixed" role="group" aria-label="Kategori master data">{tabs.map((item) => <button type="button" key={item.id} className={tab === item.id ? 'is-on' : ''} aria-pressed={tab === item.id} onClick={() => selectTab(item.id)}>{item.label}</button>)}</div>
     <div className="master-layout">
       <section className="panel master-list-panel">
-        <div className="section-heading"><div><span className="context-label">{tabs.find((item) => item.id === tab)?.label}</span><h2>{visibleList.length} dari {list.length} data</h2></div>{tab !== 'shifts' && <button className="button button-secondary" onClick={() => revealForm(null)}><Plus size={16} /> Data baru</button>}</div>
+        <div className="section-heading"><div><span className="context-label">{tabs.find((item) => item.id === tab)?.label}</span><h2>{visibleList.length} dari {list.length} data</h2></div>{tab !== 'shifts' && <button className="st-master-add" onClick={() => revealForm(null)}><Plus size={14} /> Data baru</button>}</div>
         <div className="master-list-controls"><label className="master-search"><Search size={17} /><span className="sr-only">Cari master data</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`Cari ${tabs.find((item) => item.id === tab)?.label.toLowerCase()}…`} /></label>{tab !== 'shifts' && <label className="master-status-filter"><span className="sr-only">Filter status</span><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as StatusFilter)}><option value="all">Semua status</option><option value="active">Aktif</option><option value="inactive">Nonaktif</option></select></label>}</div>
         {tab === 'menus' && <MenuList items={visibleList as MenuItem[]} selectedId={selectedId} onEdit={revealForm} />}
         {tab === 'inventory' && <InventoryList items={visibleList as InventoryItem[]} selectedId={selectedId} onEdit={revealForm} />}
@@ -66,16 +73,16 @@ export function MasterDataPage() {
 }
 
 function MenuList({ items, selectedId, onEdit }: { items: MenuItem[]; selectedId: number | null; onEdit: (id: number) => void }) {
-  return <div className="master-list">{items.map((item) => <button type="button" key={item.id} className={selectedId === item.id ? 'selected' : ''} aria-pressed={selectedId === item.id} onClick={() => onEdit(item.id)}><span className="master-icon"><Coffee size={17} /></span><span><strong>{item.name}</strong><small>{item.code} · {item.category} · {currency(item.price)}</small></span><State active={item.isActive} /><Pencil size={15} /></button>)}</div>;
+  return <div className="master-list">{items.map((item) => <button type="button" key={item.id} className={selectedId === item.id ? 'selected' : ''} aria-pressed={selectedId === item.id} onClick={() => onEdit(item.id)}><span className="master-icon"><Coffee size={17} /></span><span><strong>{item.name}</strong><small>{item.category} · {currency(item.price)}</small></span><State active={item.isActive} /><Pencil size={15} /></button>)}</div>;
 }
 function InventoryList({ items, selectedId, onEdit }: { items: InventoryItem[]; selectedId: number | null; onEdit: (id: number) => void }) {
-  return <div className="master-list">{items.map((item) => <button type="button" key={item.id} className={selectedId === item.id ? 'selected' : ''} aria-pressed={selectedId === item.id} onClick={() => onEdit(item.id)}><span className="master-icon"><Package size={17} /></span><span><strong>{item.name}</strong><small>{item.code} · {item.unit} · minimum {item.minimumStock}</small></span><State active={item.isActive} /><Pencil size={15} /></button>)}</div>;
+  return <div className="master-list">{items.map((item) => <button type="button" key={item.id} className={selectedId === item.id ? 'selected' : ''} aria-pressed={selectedId === item.id} onClick={() => onEdit(item.id)}><span className="master-icon"><Package size={17} /></span><span><strong>{item.name}</strong><small>{item.unit} · minimum {item.minimumStock}</small></span><State active={item.isActive} /><Pencil size={15} /></button>)}</div>;
 }
 function UserList({ items, selectedId, onEdit }: { items: MasterUser[]; selectedId: number | null; onEdit: (id: number) => void }) {
   return <div className="master-list">{items.map((item) => <button type="button" key={item.id} className={selectedId === item.id ? 'selected' : ''} aria-pressed={selectedId === item.id} onClick={() => onEdit(item.id)}><span className="master-icon"><Users size={17} /></span><span><strong>{item.fullName}</strong><small>{item.email} · {item.role}</small></span><State active={item.isActive} /><Pencil size={15} /></button>)}</div>;
 }
 function ShiftList({ items, onEdit }: { items: Shift[]; onEdit: (id: number) => void }) {
-  return <div className="master-list">{items.map((item) => <button key={item.id} onClick={() => onEdit(item.id)}><span className="master-icon"><Clock3 size={17} /></span><span><strong>Shift {item.name}</strong><small>{item.startTime}–{item.endTime} · grace {item.deadlineMinutes} menit</small></span><span className="status status-recorded">Aktif</span><Pencil size={15} /></button>)}</div>;
+  return <div className="master-list">{items.map((item) => <button key={item.id} onClick={() => onEdit(item.id)}><span className="master-icon"><Clock3 size={17} /></span><span><strong>{shiftLabel(item.name)}</strong><small>{item.startTime}–{item.endTime}</small></span><span className="status status-recorded">Aktif</span><Pencil size={15} /></button>)}</div>;
 }
 
 function MenuForm({ value, onSaved }: { value?: MenuItem; onSaved: () => Promise<void> }) {
@@ -103,21 +110,44 @@ function InventoryForm({ value, onSaved }: { value?: InventoryItem; onSaved: () 
 
 function UserForm({ value, onSaved }: { value?: MasterUser; onSaved: () => Promise<void> }) {
   const [form, setForm] = useState({ fullName: value?.fullName || '', email: value?.email || '', role: value?.role || 'STAFF' as Role, isActive: value?.isActive ?? true, password: '' });
-  return <MasterForm title={value ? 'Edit akun' : 'Akun baru'} onSubmit={async () => { const body = { ...form, password: form.password || undefined }; const result = await api<{ temporaryPassword?: string }>(`/master/users${value ? `/${value.id}` : ''}`, { method: value ? 'PUT' : 'POST', body: JSON.stringify(body) }); await onSaved(); return result.temporaryPassword ? `Akun dibuat. Password sementara: ${result.temporaryPassword} — salin sekarang, password ini tidak akan ditampilkan lagi.` : 'Perubahan berhasil disimpan. Jika password direset, pengguna wajib menggantinya saat login.'; }} statusAction={value ? statusAction(value.isActive, 'akun', async () => { await save(`/master/users/${value.id}`, 'PUT', { fullName: form.fullName, email: form.email, role: form.role, isActive: !value.isActive }); await onSaved(); }) : undefined}>
+  const { user } = useAuth();
+  return <><MasterForm title={value ? 'Edit akun' : 'Akun baru'} onSubmit={async () => { const body = { ...form, password: form.password || undefined }; const result = await api<{ temporaryPassword?: string }>(`/master/users${value ? `/${value.id}` : ''}`, { method: value ? 'PUT' : 'POST', body: JSON.stringify(body) }); await onSaved(); return result.temporaryPassword ? `Akun dibuat. Password sementara: ${result.temporaryPassword} — salin sekarang, password ini tidak akan ditampilkan lagi.` : undefined; }} statusAction={value ? statusAction(value.isActive, 'akun', async () => { await save(`/master/users/${value.id}`, 'PUT', { fullName: form.fullName, email: form.email, role: form.role, isActive: !value.isActive }); await onSaved(); }) : undefined}>
     <Field label="Nama lengkap"><input required value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} /></Field>
     <Field label="Email"><input required type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
     <Field label="Role"><select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}><option value="STAFF">Staff</option><option value="MANAGEMENT">Management</option></select></Field>
-    <Field label={value ? 'Reset password (opsional)' : 'Password sementara (opsional)'}><input minLength={10} type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder={value ? 'Kosongkan bila tidak direset' : 'Kosongkan agar dibuat otomatis'} /></Field>
-  </MasterForm>;
+    {!value && <Field label="Password sementara (opsional)"><input minLength={10} type="password" autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder="Kosongkan agar dibuat otomatis" /></Field>}
+  </MasterForm>{value && value.id !== user?.id && <ResetPassword account={value} onSaved={onSaved} />}</>;
+}
+
+function ResetPassword({ account, onSaved }: { account: MasterUser; onSaved: () => Promise<void> }) {
+  const [confirming, setConfirming] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [temporaryPassword, setTemporaryPassword] = useState('');
+  const [error, setError] = useState('');
+  const reset = async () => {
+    setSaving(true); setError(''); setTemporaryPassword('');
+    try {
+      const result = await api<{ temporaryPassword: string }>(`/master/users/${account.id}/reset-password`, { method: 'POST' });
+      setTemporaryPassword(result.temporaryPassword); setConfirming(false);
+      await onSaved();
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Password gagal direset.'); }
+    finally { setSaving(false); }
+  };
+  return <div className="master-status-action reset-password-box">
+    {error && <div className="alert alert-error" role="alert">{error}</div>}
+    {temporaryPassword && <div className="alert alert-success reset-password-result" role="status"><span>Password sementara untuk {account.email}:</span><code>{temporaryPassword}</code><span>Salin sekarang. Password ini hanya ditampilkan satu kali dan wajib diganti saat login berikutnya.</span></div>}
+    {!confirming
+      ? <><div><strong>Lupa password</strong><span>Buat password sementara baru untuk akun ini.</span></div><button type="button" className="button button-secondary" onClick={() => setConfirming(true)}><KeyRound size={16} />Reset password</button></>
+      : <><div><strong>Reset password {account.fullName}?</strong><span>Password lama langsung tidak berlaku.</span></div><div className="master-confirm-actions"><button type="button" className="button button-secondary" onClick={() => setConfirming(false)}>Batal</button><button type="button" className="button button-danger" disabled={saving} onClick={() => void reset()}>{saving ? 'Mereset…' : 'Ya, reset password'}</button></div></>}
+  </div>;
 }
 
 function ShiftForm({ value, onSaved }: { value: Shift; onSaved: () => Promise<void> }) {
-  const [form, setForm] = useState({ name: value.name, startTime: value.startTime, endTime: value.endTime, crossesMidnight: value.crossesMidnight, deadlineMinutes: value.deadlineMinutes });
-  return <MasterForm title={`Edit shift ${value.name}`} onSubmit={async () => { await save(`/master/shifts/${value.id}`, 'PUT', form); await onSaved(); }}>
+  const [form, setForm] = useState({ name: value.name, startTime: value.startTime, endTime: value.endTime, crossesMidnight: value.crossesMidnight });
+  return <MasterForm title={`Edit ${shiftLabel(value.name)}`} onSubmit={async () => { await save(`/master/shifts/${value.id}`, 'PUT', form); await onSaved(); }}>
     <Field label="Nama shift"><input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
     <Field label="Jam mulai"><input required type="time" value={form.startTime} onChange={(e) => setForm({ ...form, startTime: e.target.value })} /></Field>
     <Field label="Jam selesai"><input required type="time" value={form.endTime} onChange={(e) => setForm({ ...form, endTime: e.target.value })} /></Field>
-    <Field label="Grace period (menit)"><input required type="number" min="0" max="1440" step="1" value={form.deadlineMinutes} onChange={(e) => setForm({ ...form, deadlineMinutes: Number(e.target.value) })} /></Field>
     <label className="toggle-field"><input type="checkbox" checked={form.crossesMidnight} onChange={(e) => setForm({ ...form, crossesMidnight: e.target.checked })} /><span>Melewati tengah malam</span></label>
   </MasterForm>;
 }
