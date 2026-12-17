@@ -38,14 +38,14 @@ describe('Halaman Management', () => {
   it('FE-34 [Positif] Reset password menampilkan password sementara yang dapat dipakai login', () => {
     cy.apiLogin('management').then(({ token }) => cy.createStaff(token)).then((account) => {
       cy.loginBySession('management', '/management/master');
-      cy.contains('.master-tabs button', 'Akun').click();
+      cy.contains('.st-tabs button', 'Akun').click();
       cy.get('input[placeholder="Cari akun…"]').type(account.email);
       cy.contains('.master-list button', account.email).click();
       cy.get('.master-form input[type="password"]').should('not.exist');
       cy.contains('button', 'Reset password').click();
       cy.contains('button', 'Ya, reset password').click();
       cy.get('.reset-password-result code').invoke('text').then((password) => {
-        cy.get('[aria-label="Keluar"]').click();
+        cy.logoutUI();
         cy.loginUI({ email: account.email, password });
         cy.location('pathname').should('eq', '/change-password');
       });
@@ -54,7 +54,7 @@ describe('Halaman Management', () => {
 
   it('FE-35 [Negatif] Reset password tidak tersedia untuk akun sendiri', () => {
     cy.loginBySession('management', '/management/master').then(({ user }) => {
-      cy.contains('.master-tabs button', 'Akun').click();
+      cy.contains('.st-tabs button', 'Akun').click();
       cy.contains('.master-list button', user.email).click();
       cy.contains('h2', 'Edit akun').should('be.visible');
       cy.get('.reset-password-box').should('not.exist');
@@ -63,7 +63,7 @@ describe('Halaman Management', () => {
 
   it('FE-36 [Positif] Kolom password hanya ada saat membuat akun', () => {
     cy.loginBySession('management', '/management/master');
-    cy.contains('.master-tabs button', 'Akun').click();
+    cy.contains('.st-tabs button', 'Akun').click();
     cy.contains('button', 'Data baru').click();
     cy.get('.master-form input[type="password"]').should('be.visible');
   });
@@ -71,17 +71,16 @@ describe('Halaman Management', () => {
   it('FE-37 [Positif] Kata pencarian master data tetap ada setelah berpindah tab', () => {
     cy.loginBySession('management', '/management/master');
     cy.get('input[placeholder="Cari menu…"]').type('kopi');
-    cy.contains('.master-tabs button', 'Inventory').click();
+    cy.contains('.st-tabs button', 'Inventory').click();
     cy.get('input[placeholder="Cari inventory…"]').should('have.value', '');
-    cy.contains('.master-tabs button', 'Menu').click();
+    cy.contains('.st-tabs button', 'Menu').click();
     cy.get('input[placeholder="Cari menu…"]').should('have.value', 'kopi');
   });
 
   it('FE-38 [Positif] Management mencatat pembelian barang', () => {
     cy.loginBySession('management', '/management/inventory-operations');
     cy.get('.purchase-line').not('.purchase-line-head').first().find('input').as('inputs');
-    cy.get('@inputs').eq(0).type('{selectall}5');
-    cy.get('@inputs').eq(1).type('{selectall}1000');
+    cy.get('@inputs').should('have.length', 1).first().type('{selectall}5');
     cy.contains('button', 'Konfirmasi pembelian').click();
     cy.get('.alert-success').should('be.visible');
   });
@@ -96,6 +95,6 @@ describe('Halaman Management', () => {
     cy.apiLogin('management').then(({ token }) => cy.createStaff(token));
     cy.loginBySession('management', '/management/audit');
     cy.get('main h1').should('be.visible');
-    cy.contains('label', 'Tindakan').find('option').should('have.length.greaterThan', 1);
+    cy.get('select[aria-label="Filter tindakan"] option').should('have.length.greaterThan', 1);
   });
 });

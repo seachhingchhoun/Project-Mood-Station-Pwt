@@ -513,3 +513,6 @@ button.st-card-link { width: 100%; padding: 0; border: 0; background: none; text
 .st-stock-warn { flex: 1 0 100%; display: flex; gap: 6px; align-items: flex-start; margin-top: 8px; padding: 8px 10px; border-radius: 12px; background: #ffedd5; color: var(--st-orange-700); font-size: 12px; line-height: 16px; font-weight: 600; }
 .st-stock-warn svg { flex: none; margin-top: 1px; }
 .st-out-pill { padding: 4px 10px; border-radius: 9999px; background: #ffedd5; font-size: 12px; line-height: 16px; font-weight: 700; color: var(--st-orange-700); white-space: nowrap; }
+
+/* Keterangan shift di form staff boleh turun baris agar tidak melebarkan halaman di layar 375px */
+.staff-report .st-title p { white-space: normal; }

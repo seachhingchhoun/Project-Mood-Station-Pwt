@@ -80,3 +80,15 @@ Cypress.Commands.add('createStaff', (managementToken) => {
       .then(({ token }) => cy.api({ method: 'POST', path: '/auth/change-password', token, body: { currentPassword: body.temporaryPassword, newPassword: account.password } }))
       .then(() => ({ ...account, id: body.user.id })));
 });
+
+/** Membuka drawer navigasi (menu samping) dan menunggu sampai terbuka. */
+Cypress.Commands.add('openMenu', () => {
+  cy.get('[aria-label="Buka menu navigasi"]').click();
+  cy.get('.st-drawer-root').should('have.class', 'is-open');
+});
+
+/** Keluar lewat tombol "Keluar" di drawer navigasi. */
+Cypress.Commands.add('logoutUI', () => {
+  cy.openMenu();
+  cy.contains('.st-drawer button', 'Keluar').click();
+});

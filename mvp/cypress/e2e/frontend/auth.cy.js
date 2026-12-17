@@ -52,7 +52,7 @@ describe('Login dan logout', () => {
   it('FE-07 [Positif] Logout menghapus sesi dan email terakhir tetap terisi', () => {
     cy.loginUI('staff');
     cy.location('pathname').should('eq', '/staff');
-    cy.get('[aria-label="Keluar"]').click();
+    cy.logoutUI();
     cy.location('pathname').should('eq', '/login');
     cy.window().then((window) => expect(window.localStorage.getItem('moodstation.token')).to.eq(null));
     cy.get('input[type="email"]').should('have.value', ACCOUNTS.staff.email);
