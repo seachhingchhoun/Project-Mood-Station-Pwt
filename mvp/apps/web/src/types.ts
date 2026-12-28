@@ -28,12 +28,5 @@ export interface PurchaseLine { inventoryItemId: number; itemNameSnapshot: strin
 export interface Purchase { id: number; purchaseNo: string; purchaseDate: string; supplierName?: string; status: 'DRAFT' | 'CONFIRMED' | 'CANCELLED'; totalAmount: number; note?: string; recordedBy: number; confirmedAt?: string; createdAt: string; lines: PurchaseLine[] }
 export interface StockAdjustment { id: number; adjustmentNo: string; inventoryItemId: number; itemName: string; unit: string; quantityBefore: number; quantityDelta: number; quantityAfter: number; reason: string; status: 'POSTED' | 'REVERSED'; adjustedBy: number; adjustedAt: string; reversedAt?: string; reversalReason?: string }
 export interface StockMovement { id: number; inventoryItemId: number; itemName: string; unit: string; movementType: 'PURCHASE_IN' | 'ADJUSTMENT_IN' | 'ADJUSTMENT_OUT' | 'REVERSAL'; quantityDelta: number; note?: string; occurredAt: string; recordedBy: number }
-export interface BeverageEntry { month: string; qtySold: number; note?: string; recordedBy: number; updatedAt: string }
-export interface BeverageForecast {
-  ready: boolean; alphaMode: 'auto' | 'manual'; alpha: number | null; minimumMonths: number;
-  nextMonth: string | null; forecast: number | null; mae: number | null; mse: number | null; mape: number | null;
-  missingMonths: string[]; currentMonth: string; entries: BeverageEntry[];
-  history: { month: string; actual: number; fitted: number | null }[];
-}
 export interface InventoryPosition { inventoryItemId: number; itemName: string; unit: string; quantity: number; minimumStock: number }
 

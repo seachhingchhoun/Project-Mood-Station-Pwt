@@ -7,7 +7,6 @@ import { z } from 'zod';
 import { closeEndedShifts } from './autoSubmit.js';
 import { authenticate, type AuthRequest, requirePasswordChanged, requireRole, signToken } from './auth.js';
 import { sumSales } from './calculations.js';
-import { buildBeverageForecast } from './forecast.js';
 import { accessForReport, buildShiftAccess, resolveRequestTime } from './shiftAccess.js';
 import { store, toJakartaDate } from './dataStore.js';
 import type { ShiftReport } from './types.js';
@@ -40,9 +39,6 @@ const shiftMasterSchema = z.object({
 });
 const reopenSchema = z.object({ reason: z.string().trim().min(10).max(500), assigneeId: z.number().int().positive().optional() });
 const assignSchema = z.object({ assigneeId: z.number().int().positive(), reason: z.string().trim().min(10).max(500) });
-const monthSchema = z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])$/, 'Bulan harus berformat YYYY-MM.');
-const beverageSalesSchema = z.object({ qtySold: z.number().int().nonnegative().max(1_000_000), note: z.string().trim().max(255).optional() }).strict();
-const alphaSchema = z.union([z.literal('auto'), z.string().regex(/^0\.\d+$/).transform(Number).pipe(z.number().min(0.1).max(0.9))]);
 const cancelSchema = z.object({ reason: z.string().trim().min(10).max(500) });
 const changePasswordSchema = z.object({ currentPassword: z.string().min(1), newPassword: z.string().min(10).max(100) })
   .refine((value) => value.currentPassword !== value.newPassword, { message: 'Password baru harus berbeda.', path: ['newPassword'] });
@@ -143,25 +139,6 @@ export function createApp() {
     const temporaryPassword = generateTemporaryPassword();
     const user = await store.resetPassword(request.user!.id, id, temporaryPassword);
     response.json({ user: publicMasterUser(user), temporaryPassword, message: 'Password berhasil direset. Password sementara hanya ditampilkan satu kali.' });
-  });
-
-  app.get('/api/beverage-forecast', requireRole('MANAGEMENT'), (request, response) => {
-    const alpha = alphaSchema.parse(request.query.alpha ?? 'auto');
-    const entries = [...store.beverageSales].sort((a, b) => b.month.localeCompare(a.month));
-    response.json({ ...buildBeverageForecast(entries, alpha), entries, currentMonth: toJakartaDate(requestTime(request)).slice(0, 7) });
-  });
-
-  app.put('/api/beverage-sales/:month', requireRole('MANAGEMENT'), async (request: AuthRequest, response) => {
-    const month = monthSchema.parse(request.params.month);
-    const input = beverageSalesSchema.parse(request.body);
-    if (month > toJakartaDate(requestTime(request)).slice(0, 7)) return response.status(422).json({ message: 'Data penjualan untuk bulan mendatang belum dapat diisi.' });
-    const { entry, created } = await store.saveBeverageSales(request.user!.id, { month, qtySold: input.qtySold, note: input.note || undefined });
-    response.status(created ? 201 : 200).json({ entry, message: created ? 'Data bulanan berhasil ditambahkan.' : 'Data bulanan berhasil diperbarui.' });
-  });
-
-  app.delete('/api/beverage-sales/:month', requireRole('MANAGEMENT'), async (request: AuthRequest, response) => {
-    await store.deleteBeverageSales(request.user!.id, monthSchema.parse(request.params.month));
-    response.json({ message: 'Data bulanan berhasil dihapus.' });
   });
 
   app.post('/api/master/menus', requireRole('MANAGEMENT'), async (request: AuthRequest, response) => {

@@ -141,20 +141,8 @@ await call('/dashboard/staff', { token: other.token, expect: 428 });
 await call('/auth/login', { method: 'POST', body: { email: created.user.email, password: created.temporaryPassword }, expect: 401 });
 assert.equal((await login(created.user.email, reset.temporaryPassword)).user.mustChangePassword, true);
 
-// 7. Data bulanan dan prakiraan. Bulan lama dipakai agar tidak menimpa data asli, lalu dihapus kembali.
-const months = ['2001-01', '2001-02', '2001-03', '2001-04'];
-const initialEntries = (await call('/beverage-forecast', { token: management })).entries.length;
-for (const [index, month] of months.entries()) await call(`/beverage-sales/${month}`, { token: management, method: 'PUT', body: { qtySold: [100, 120, 110, 130][index], note: 'Smoke' } });
-const changed = await call('/beverage-sales/2001-04', { token: management, method: 'PUT', body: { qtySold: 130 } });
-assert.equal(changed.entry.note, undefined);
-const forecast = await call('/beverage-forecast?alpha=0.5', { token: management });
-assert.deepEqual(forecast.history.slice(0, 4).map((entry) => entry.fitted), [100, 100, 110, 110]);
-if (initialEntries === 0) assert.deepEqual([forecast.forecast, forecast.nextMonth, forecast.mae], [120, '2001-05', 13.33]);
-for (const month of months) await call(`/beverage-sales/${month}`, { token: management, method: 'DELETE' });
-await call('/beverage-sales/2001-01', { token: management, method: 'DELETE', expect: 404 });
-
 const audit = (await call('/audit-logs?limit=200', { token: management })).auditLogs;
-for (const action of ['ASSIGN', 'RESET_PASSWORD', 'DELETE', 'REOPEN', 'SUBMIT']) assert.ok(audit.some((entry) => entry.action === action), `Audit ${action} tidak ditemukan.`);
+for (const action of ['ASSIGN', 'RESET_PASSWORD', 'REOPEN', 'SUBMIT']) assert.ok(audit.some((entry) => entry.action === action), `Audit ${action} tidak ditemukan.`);
 assert.ok(!JSON.stringify(audit).includes(reset.temporaryPassword), 'Password sementara bocor ke audit log.');
 
 console.log(JSON.stringify({ status: 'ok', mode: health.mode, shifts: master.shifts.length, reportId: report.id, operationalDate: date }, null, 2));

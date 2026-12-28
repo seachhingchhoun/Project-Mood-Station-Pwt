@@ -129,15 +129,6 @@ export interface StockMovement {
   quantityDelta: number; note?: string; occurredAt: string; recordedBy: number;
 }
 
-/** Total penjualan menu minuman per bulan; diisi manual oleh Management. */
-export interface BeverageMonthlySales {
-  month: string;
-  qtySold: number;
-  note?: string;
-  recordedBy: number;
-  updatedAt: string;
-}
-
 export interface AuditLog {
   id: number;
   actorUserId?: number;

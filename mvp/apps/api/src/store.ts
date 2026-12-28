@@ -2,15 +2,13 @@ import bcrypt from 'bcryptjs';
 import { calculateInventoryLines, calculateSalesLines, calculateSystemInventoryLines, createOperationalFlags, roundQty, sumSales } from './calculations.js';
 import { partnerClosingStock, partnerInventoryItems, partnerMenus } from './partnerData.js';
 import { assertQuantityMatchesUnit } from './quantity.js';
-import { addMonths } from './forecast.js';
-import type { AuditLog, BeverageMonthlySales, InventoryItem, InventoryLine, MenuItem, Purchase, ReportFlag, Shift, ShiftReport, StockAdjustment, StockMovement, User } from './types.js';
+import type { AuditLog, InventoryItem, InventoryLine, MenuItem, Purchase, ReportFlag, Shift, ShiftReport, StockAdjustment, StockMovement, User } from './types.js';
 
 export type UserInput = { id?: number; fullName: string; email: string; role: User['role']; isActive: boolean; password?: string };
 export type MenuInput = { id?: number; code: string; name: string; category: string; price: number; commissionPerUnit: number; isActive: boolean };
 export type InventoryItemInput = { id?: number; code: string; name: string; category: string; unit: string; minimumStock: number; varianceTolerance: number; isActive: boolean };
 export type ShiftInput = { id: number; name: string; startTime: string; endTime: string; crossesMidnight: boolean };
 export type PurchaseInput = { purchaseDate: string; supplierName?: string; note?: string; lines: Array<{ inventoryItemId: number; quantity: number; unitCost: number }> };
-export type BeverageSalesInput = { month: string; qtySold: number; note?: string };
 export type StockCorrection = Pick<StockMovement, 'inventoryItemId' | 'itemName' | 'unit' | 'movementType' | 'quantityDelta' | 'note'>;
 export type AdjustmentInput = { inventoryItemId: number; quantityDelta: number; reason: string };
 
@@ -73,14 +71,12 @@ export class DemoStore {
   stockAdjustments: StockAdjustment[] = [];
   stockMovements: StockMovement[] = [];
   auditLogs: AuditLog[] = [];
-  beverageSales: BeverageMonthlySales[] = [];
   private reportSequence = 1;
   private flagSequence = 1;
 
   constructor(seedDemo = true) {
     if (seedDemo) {
       this.seedHistory();
-      this.seedBeverageSales();
     }
   }
 
@@ -274,23 +270,6 @@ export class DemoStore {
     user.mustChangePassword = true;
     this.recordAudit(actorId, 'RESET_PASSWORD', 'user', userId, undefined, { email: user.email, mustChangePassword: true });
     return user;
-  }
-
-  async saveBeverageSales(actorId: number, input: BeverageSalesInput) {
-    const existing = this.beverageSales.find((entry) => entry.month === input.month);
-    const before = existing && { month: existing.month, qtySold: existing.qtySold, note: existing.note };
-    const entry: BeverageMonthlySales = { ...input, recordedBy: actorId, updatedAt: isoNow() };
-    if (existing) Object.assign(existing, { note: undefined }, entry);
-    else this.beverageSales.push(entry);
-    this.recordAudit(actorId, before ? 'UPDATE' : 'CREATE', 'beverage_sales', beverageSalesEntityId(input.month), before, input);
-    return { entry, created: !before };
-  }
-
-  async deleteBeverageSales(actorId: number, month: string) {
-    const existing = this.beverageSales.find((entry) => entry.month === month);
-    if (!existing) throw notFound('Data penjualan minuman bulan ini tidak ditemukan.');
-    this.beverageSales = this.beverageSales.filter((entry) => entry.month !== month);
-    this.recordAudit(actorId, 'DELETE', 'beverage_sales', beverageSalesEntityId(month), { month, qtySold: existing.qtySold, note: existing.note });
   }
 
   async saveUser(_actorId: number, input: UserInput) {
@@ -492,19 +471,6 @@ export class DemoStore {
     return line?.actualEndingQty ?? (item ? partnerClosingStock.get(item.code) : undefined) ?? 0;
   }
 
-  /** 18 bulan data contoh (bukan data mitra): tren naik ringan dengan variasi musiman. */
-  private seedBeverageSales() {
-    const currentMonth = toJakartaDate().slice(0, 7);
-    const variation = [0, 45, -30, 80, 20, -55, 35, 110, -20, 60, -75, 15, 95, -10, 50, -40, 70, 25];
-    this.beverageSales = variation.map((offset, index) => ({
-      month: addMonths(currentMonth, index - variation.length),
-      qtySold: 1480 + index * 22 + offset * 2,
-      note: 'Data contoh untuk demo',
-      recordedBy: 2,
-      updatedAt: isoNow(),
-    }));
-  }
-
   private seedHistory() {
     for (let day = -6; day <= 0; day += 1) {
       const date = dateOffset(day);
@@ -542,7 +508,6 @@ export class DemoStore {
 }
 
 /** audit_logs.entity_id berupa angka, jadi bulan 2026-11 disimpan sebagai 202611. */
-export const beverageSalesEntityId = (month: string) => Number(month.replace('-', ''));
 const nextId = (items: Array<{ id: number }>) => Math.max(0, ...items.map((item) => item.id)) + 1;
 const conflict = (message: string) => Object.assign(new Error(message), { status: 409 });
 const notFound = (message: string) => Object.assign(new Error(message), { status: 404 });

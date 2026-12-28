@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import mysql, { type Pool, type PoolConnection, type ResultSetHeader, type RowDataPacket } from 'mysql2/promise';
 import { calculateInventoryLines, calculateSalesLines, calculateSystemInventoryLines, createOperationalFlags } from './calculations.js';
-import { beverageSalesEntityId, DemoStore, SYSTEM_EMAIL, SYSTEM_NAME, type AdjustmentInput, type BeverageSalesInput, type InventoryItemInput, type MenuInput, type PurchaseInput, type ShiftInput, type StockCorrection, type UserInput } from './store.js';
+import { DemoStore, SYSTEM_EMAIL, SYSTEM_NAME, type AdjustmentInput, type InventoryItemInput, type MenuInput, type PurchaseInput, type ShiftInput, type StockCorrection, type UserInput } from './store.js';
 import type { AuditLog, InventoryLine, Purchase, ReportFlag, Role, SalesLine, ShiftReport, StockAdjustment, StockMovement } from './types.js';
 import { assertQuantityMatchesUnit } from './quantity.js';
 
@@ -262,47 +262,6 @@ export class MySqlStore extends DemoStore {
       await connection.rollback();
       throw error;
     } finally { connection.release(); }
-  }
-
-  override async saveBeverageSales(actorId: number, input: BeverageSalesInput) {
-    const connection = await this.pool.getConnection();
-    try {
-      await connection.beginTransaction();
-      const before = await this.lockBeverageSales(connection, input.month);
-      await connection.execute(
-        `INSERT INTO beverage_monthly_sales (sales_month, qty_sold, note, recorded_by) VALUES (?, ?, ?, ?)
-         ON DUPLICATE KEY UPDATE qty_sold = VALUES(qty_sold), note = VALUES(note), recorded_by = VALUES(recorded_by)`,
-        [input.month, input.qtySold, input.note || null, actorId],
-      );
-      await this.insertAudit(connection, actorId, before ? 'UPDATE' : 'CREATE', 'beverage_sales', beverageSalesEntityId(input.month), before, input);
-      await connection.commit();
-      await this.reload();
-      return { entry: this.beverageSales.find((entry) => entry.month === input.month)!, created: !before };
-    } catch (error) {
-      await connection.rollback();
-      throw error;
-    } finally { connection.release(); }
-  }
-
-  override async deleteBeverageSales(actorId: number, month: string) {
-    const connection = await this.pool.getConnection();
-    try {
-      await connection.beginTransaction();
-      const before = await this.lockBeverageSales(connection, month);
-      if (!before) throw notFound('Data penjualan minuman bulan ini tidak ditemukan.');
-      await connection.execute('DELETE FROM beverage_monthly_sales WHERE sales_month = ?', [month]);
-      await this.insertAudit(connection, actorId, 'DELETE', 'beverage_sales', beverageSalesEntityId(month), before, null);
-      await connection.commit();
-      await this.reload();
-    } catch (error) {
-      await connection.rollback();
-      throw error;
-    } finally { connection.release(); }
-  }
-
-  private async lockBeverageSales(connection: PoolConnection, month: string) {
-    const [rows] = await connection.query<Row[]>('SELECT qty_sold, note FROM beverage_monthly_sales WHERE sales_month = ? FOR UPDATE', [month]);
-    return rows[0] ? { month, qtySold: num(rows[0].qty_sold), note: optional(rows[0].note) } : null;
   }
 
   override async saveUser(actorId: number, input: UserInput) {
@@ -577,7 +536,7 @@ export class MySqlStore extends DemoStore {
   }
 
   private async reload() {
-    const [[users], [shifts], [menus], [items], [reports], [sales], [inventory], [flags], [purchases], [purchaseLines], [adjustments], [movements], [beverageSales]] = await Promise.all([
+    const [[users], [shifts], [menus], [items], [reports], [sales], [inventory], [flags], [purchases], [purchaseLines], [adjustments], [movements]] = await Promise.all([
       this.pool.query<Row[]>(`SELECT u.id, u.full_name, u.email, u.password_hash, u.is_active, u.must_change_password, r.code AS role FROM users u JOIN roles r ON r.id = u.role_id`),
       this.pool.query<Row[]>(`SELECT id, code, name, TIME_FORMAT(start_time, '%H:%i') AS start_time, TIME_FORMAT(end_time, '%H:%i') AS end_time, crosses_midnight, is_active FROM shifts ORDER BY display_order`),
       this.pool.query<Row[]>(`SELECT id, code, name, category, current_price, commission_per_unit, is_active FROM menu_items ORDER BY name`),
@@ -590,13 +549,7 @@ export class MySqlStore extends DemoStore {
       this.pool.query<Row[]>(`SELECT * FROM purchase_lines ORDER BY id`),
       this.pool.query<Row[]>(`SELECT sa.*, ii.name AS item_name, ii.unit FROM stock_adjustments sa JOIN inventory_items ii ON ii.id = sa.inventory_item_id ORDER BY sa.id`),
       this.pool.query<Row[]>(`SELECT sm.*, ii.name AS item_name, ii.unit FROM stock_movements sm JOIN inventory_items ii ON ii.id = sm.inventory_item_id ORDER BY sm.id`),
-      this.pool.query<Row[]>(`SELECT sales_month, qty_sold, note, recorded_by, updated_at FROM beverage_monthly_sales ORDER BY sales_month`),
     ]);
-
-    this.beverageSales = beverageSales.map((row) => ({
-      month: str(row.sales_month), qtySold: num(row.qty_sold), note: optional(row.note),
-      recordedBy: num(row.recorded_by), updatedAt: str(row.updated_at),
-    }));
 
     this.users = users.map((row) => ({
       id: num(row.id), fullName: str(row.full_name), email: str(row.email), passwordHash: str(row.password_hash),

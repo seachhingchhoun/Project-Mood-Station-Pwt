@@ -2,7 +2,6 @@ import { ArrowRight, Download, Printer, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
-import { ForecastPanel } from '../components/ForecastPanel';
 import { StatusBadge, currency, formatDate, formatShiftDate, isAutoSubmitted, shiftLabel } from '../components/Ui';
 import type { DailyRecap, MonthlyRecap, Shift, ShiftReport } from '../types';
 
@@ -36,7 +35,6 @@ export function ManagementDashboard() {
       </section>
       {data.flaggedReportCount > 0 && <details className="simple-disclosure attention-disclosure"><summary>{data.flaggedReportCount} laporan memiliki catatan <span>Lihat rincian</span></summary><p>Catatan otomatis, termasuk perbedaan stok. Laporan tetap tercatat.</p><div className="attention-report-list">{data.attentionReports.map((report) => <Link key={report.id} to={`/reports/${report.id}`}><span><strong>{shiftLabel(report.shiftName)} · {formatShiftDate(report.operationalDate, report.shift)}</strong><small>{report.flagCount} catatan</small></span><ArrowRight size={18} /></Link>)}</div>{data.flaggedReportCount > data.attentionReports.length && <Link className="dashboard-history-link" to="/reports">Lihat seluruh laporan <ArrowRight size={16} /></Link>}</details>}
     </>}
-    <ForecastPanel refreshVersion={refreshVersion} />
   </div>;
 }
 

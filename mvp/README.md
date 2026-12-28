@@ -30,7 +30,6 @@ Vertical slice aplikasi laporan penjualan dan inventory akhir shift Mood Station
 - pengalihan penanggung jawab laporan `DRAFT` atau `REOPENED` oleh Management dengan alasan wajib;
 - reset password akun lain oleh Management dengan password sementara yang ditampilkan satu kali;
 - stok keluar melebihi stok sistem dicatat apa adanya, stok akhir menjadi 0, dan laporan ditandai `CRITICAL`;
-- prakiraan penjualan minuman bulanan (Single Exponential Smoothing) pada dashboard Management;
 - riwayat laporan berdasarkan hak akses; dan
 - tampilan responsif desktop serta mobile.
 

@@ -68,7 +68,6 @@ describe('Navigasi, hak akses, dan tampilan mobile', () => {
   it('FE-15 [Positif] Halaman utama tidak melebar melewati layar mobile', () => {
     cy.viewport(390, 844);
     cy.loginBySession('management');
-    cy.get('[data-testid="forecast-chart"]').should('exist');
     cy.document().then(({ documentElement }) => expect(documentElement.scrollWidth).to.be.at.most(documentElement.clientWidth));
   });
 });

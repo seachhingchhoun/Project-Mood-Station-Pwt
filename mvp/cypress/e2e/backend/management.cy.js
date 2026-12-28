@@ -19,7 +19,7 @@ describe('API Management', () => {
   });
 
   it('BE-37 [Negatif] Endpoint Management menolak Staff dengan 403', () => {
-    ['/dashboard/management', '/recaps', '/master', '/inventory-operations', '/audit-logs', '/beverage-forecast'].forEach((path) => {
+    ['/dashboard/management', '/recaps', '/master', '/inventory-operations', '/audit-logs'].forEach((path) => {
       cy.api({ path, token: staff }).its('status').should('eq', 403);
     });
   });

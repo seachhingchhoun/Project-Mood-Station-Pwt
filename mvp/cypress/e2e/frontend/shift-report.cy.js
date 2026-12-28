@@ -30,7 +30,9 @@ describe('Laporan shift', () => {
 
   it('FE-17 [Positif] Mengubah qty menghitung total penjualan', () => {
     openDraft(randomDemoNow()).then(() => {
-      firstMenuRow().as('row').find('[aria-label^="Tambah "]').click().click();
+      firstMenuRow().as('row').find('[aria-label^="Tambah "]').click();
+      cy.get('@row').find('input[type="number"]').should('have.value', '1');
+      cy.get('@row').find('[aria-label^="Tambah "]').click();
       cy.get('@row').find('input[type="number"]').should('have.value', '2');
       cy.get('@row').find('[aria-label^="Kurangi "]').click();
       cy.get('@row').find('input[type="number"]').should('have.value', '1');

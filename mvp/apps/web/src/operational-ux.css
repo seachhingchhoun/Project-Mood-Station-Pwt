@@ -157,51 +157,7 @@
 .login-card > .login-help { margin: 0; padding: 12px; border-radius: 8px; background: var(--raised); color: var(--ink); line-height: 1.55; }
 .reset-password-result { display: grid; gap: 6px; margin: 0; }
 .reset-password-result code { padding: 8px 10px; border-radius: 6px; background: var(--field); color: var(--ink); font-size: .9375rem; overflow-wrap: anywhere; user-select: all; }
-
 /* Prakiraan penjualan minuman. Warna grafik lolos uji kontras dan buta warna pada tiap tema. */
-.forecast-panel { --chart-actual: #009080; --chart-fitted: #d85a1b; margin-top: 20px; padding: 24px; }
-:root[data-theme="dark"] .forecast-panel { --chart-actual: #1a9c8e; --chart-fitted: #e0702f; }
-.forecast-alpha { display: flex; align-items: center; gap: 10px; font-size: .875rem; }
-.forecast-alpha select { min-height: 44px; padding: 8px; border: 1px solid var(--input-edge); border-radius: 8px; }
-.forecast-figures { grid-template-columns: minmax(0, 1.8fr) repeat(3, minmax(0, 1fr)); }
-.forecast-chart { margin-top: 24px; }
-.chart-legend { margin: 0 0 10px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 20px; list-style: none; color: var(--muted); font-size: .8125rem; }
-.chart-legend li { display: inline-flex; align-items: center; gap: 8px; }
-.chart-frame { position: relative; width: 100%; border-radius: 6px; }
-.chart-frame > svg { position: absolute; inset: 0; display: block; touch-action: pan-y; }
-.chart-line-actual, .chart-line-fitted { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.chart-line-actual { stroke: var(--chart-actual); }
-.chart-line-fitted { stroke: var(--chart-fitted); stroke-dasharray: 6 5; }
-.chart-dot-actual, .chart-dot-fitted { stroke: var(--surface); stroke-width: 2; }
-.chart-dot-actual { fill: var(--chart-actual); }
-.chart-dot-fitted { fill: var(--chart-fitted); }
-.chart-grid { stroke: var(--line); stroke-width: 1; }
-.chart-crosshair { stroke: var(--faint); stroke-width: 1; }
-.chart-axis { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-.chart-value { fill: var(--ink); font-size: 13px; font-weight: 700; }
-.chart-tooltip { position: absolute; z-index: 3; top: 20px; min-width: 168px; padding: 10px 12px; display: grid; gap: 5px; transform: translateX(12px); border: 1px solid var(--line); border-radius: 8px; background: var(--surface-strong); box-shadow: 0 6px 18px #0002; color: var(--muted); font-size: .8125rem; pointer-events: none; white-space: nowrap; }
-.chart-tooltip.tooltip-left { transform: translateX(calc(-100% - 12px)); }
-.chart-tooltip b { color: var(--ink); }
-.chart-tooltip strong { color: var(--ink); font-variant-numeric: tabular-nums; }
-.chart-tooltip i { width: 14px; margin-inline-end: 7px; display: inline-block; vertical-align: middle; border-top: 2px solid var(--chart-actual); }
-.chart-tooltip .key-fitted { border-top: 2px dashed var(--chart-fitted); }
-.forecast-empty { margin: 20px 0 0; }
-.simple-dashboard .forecast-missing { margin: 16px 0 0; padding: 10px 12px; max-width: none; border-radius: 8px; background: var(--warning-bg); color: var(--warning-ink); font-size: .875rem; }
-.forecast-panel .simple-disclosure + .simple-disclosure { margin-top: 0; border-top: 0; }
-.monthly-editor { padding-bottom: 20px; }
-.monthly-form { margin-bottom: 16px; display: grid; grid-template-columns: 180px 180px minmax(0, 1fr) auto; gap: 12px; align-items: end; }
-.monthly-form label { min-width: 0; display: grid; gap: 6px; font-size: .8125rem; font-weight: 600; }
-.monthly-form input { width: 100%; min-width: 0; min-height: 44px; padding: 8px 10px; border: 1px solid var(--input-edge); border-radius: 8px; }
-.monthly-form small { grid-column: 1 / -1; color: var(--muted); font-size: .8125rem; }
-.monthly-form-actions { display: flex; gap: 8px; }
-.monthly-table { max-height: 340px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
-.monthly-table thead th { position: sticky; top: 0; z-index: 1; background: var(--raised); }
-.monthly-table td { padding-block: 4px; font-size: .875rem; white-space: nowrap; }
-.monthly-table .monthly-note-cell { min-width: 140px; color: var(--muted); white-space: normal; overflow-wrap: anywhere; }
-.monthly-row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
-.monthly-row-actions em { color: var(--negative-ink); font-style: normal; font-size: .8125rem; }
-.forecast-method ul { margin: 0 0 20px; padding-inline-start: 20px; display: grid; gap: 8px; max-width: 70ch; color: var(--muted); font-size: .875rem; line-height: 1.6; }
-.simple-dashboard .forecast-formula { margin: 0 0 14px; padding: 12px 16px; width: max-content; max-width: 100%; border-radius: 8px; background: var(--raised); color: var(--ink); font-size: 1rem; line-height: 1.8; }
 
 @media (hover: hover) {
   .stock-row-actions button:not(:disabled):hover, .period-switch button:hover { background: var(--active); }
@@ -248,14 +204,7 @@
   .stock-ending { grid-column: 2; }
   .stock-outgoing-input { grid-column: 1 / -1; grid-row: 3; }
   .stock-warning { grid-row: 4; }
-  .forecast-panel, .auto-submitted { padding: 20px 16px; }
-  .forecast-panel .simple-section-heading { align-items: flex-start; flex-direction: column; }
-  .forecast-alpha, .forecast-alpha select { width: 100%; }
-  .forecast-alpha { white-space: nowrap; }
-  .forecast-figures { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 12px; }
-  .monthly-form { grid-template-columns: 1fr 1fr; }
-  .monthly-note, .monthly-form-actions { grid-column: 1 / -1; }
-  .monthly-form-actions .button { flex: 1; }
+  .auto-submitted { padding: 20px 16px; }
   .stock-outgoing-input > div { grid-template-columns: 44px minmax(64px, 1fr) 44px; }
   .stock-ledger-readonly .stock-ending { grid-column: 1 / -1; grid-row: 3; }
   .simplified-report .mobile-report-bar strong { font-size: .75rem; white-space: normal; }
@@ -266,13 +215,7 @@
 .print-period { display: none; }
 @media print {
   .print-period { display: block; }
-  .forecast-panel, .simple-page-heading, .period-switch, .monthly-tools label, .monthly-export { display: none !important; }
+  .simple-page-heading, .period-switch, .monthly-tools label, .monthly-export { display: none !important; }
   .simple-monthly .recap-table { max-height: none; }
 }
 
-/* Mobile: kolom catatan disembunyikan agar tombol ubah dan hapus tetap terlihat. */
-@media (max-width: 800px) {
-  .monthly-table table { min-width: 0; }
-  .monthly-table th:nth-child(4), .monthly-table .monthly-note-cell { display: none; }
-  .monthly-table th, .monthly-table td { padding-inline: 8px; }
-}
